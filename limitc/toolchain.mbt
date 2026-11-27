@@ -357,32 +357,81 @@ fn run_cmd(d : Driver, cmd : String) -> Int {
 }
 
 ///|
+/// Run llvm-bolt; when BOLT rejects a function (e.g. computed-goto tables
+/// referenced from data), add it to -skip-funcs and retry.
+fn bolt_run(d : Driver, args : String) -> Bool {
+  let bolt = llvm_bindir() + "/llvm-bolt"
+  let skip : Array[String] = []
+  for _ in 0..<8 {
+    let log = "/tmp/limitc-bolt-\{@llvm.now_ns()}.log"
+    let sk = if skip.length() > 0 { " -skip-funcs=" + skip.join(",") } else { "" }
+    let rc = run_cmd(d, "\{bolt} \{args}\{sk} > \{log} 2>&1")
+    let text = @fs.read_file_to_string(log) catch { _ => "" }
+    let _ = @llvm.system("rm -f " + log)
+    if rc == 0 {
+      if d.verbose && skip.length() > 0 {
+        @cfront.eprint("[limitc] bolt: skipped \{skip.join(",")}\n")
+      }
+      return true
+    }
+    // "BOLT-ERROR: ... in function luaV_execute/1(*2). Consider adding this function to --skip-funcs"
+    let etext = match text.find("BOLT-ERROR") {
+      Some(e) => text.view(start_offset=e).to_string()
+      None => ""
+    }
+    match etext.find("in function ") {
+      Some(i) => {
+        let rest = etext.view(start_offset=i + 12).to_string()
+        let mut end = 0
+        for c in rest {
+          if c == '(' || c == ' ' || c == '\n' || c == '.' && rest.view(start_offset=end).has_prefix(". ") {
+            break
+          }
+          end += 1
+        }
+        let f = rest.view(end_offset=end).to_string()
+        if f == "" || skip.contains(f) {
+          @cfront.eprint(text)
+          return false
+        }
+        skip.push(f)
+      }
+      None => {
+        @cfront.eprint(text)
+        return false
+      }
+    }
+  }
+  false
+}
+
+///|
 /// Post-link BOLT stage.
 fn Ext::post_link(x : Ext, d : Driver, out : String) -> Unit raise @llvm.LLVMError {
   if x.bolt == "" {
     return
   }
-  let bolt = llvm_bindir() + "/llvm-bolt"
   let q = shell_quote(out)
   let opts = "-reorder-blocks=ext-tsp -reorder-functions=cdsort -split-functions -split-all-cold -split-eh -dyno-stats -icf=1 -use-gnu-stack"
   let t0 = @llvm.now_ns()
   if x.bolt == "instrument" {
     let fd = out + ".fdata"
-    if run_cmd(d, "\{bolt} \{q} -instrument -instrumentation-file=\{shell_quote(fd)} -instrumentation-file-append-pid=0 -o \{q}.inst >/dev/null && mv \{q}.inst \{q}") != 0 {
+    if !bolt_run(d, "\{q} -instrument -instrumentation-file=\{shell_quote(fd)} -o \{q}.inst") ||
+      run_cmd(d, "mv \{q}.inst \{q}") != 0 {
       raise @llvm.LLVMError("llvm-bolt -instrument failed")
     }
     @cfront.eprint("[limitc] bolt: instrumented \{out}; run it, then relink with --bolt-profile=\{fd}\n")
   } else {
     let fd = if x.bolt == "train" {
       // instrument a copy, run the training command against it, then optimise
-      let inst = out + ".bolt-inst"
+      let inst = (if out.has_prefix("/") || out.has_prefix(".") { out } else { "./" + out }) + ".bolt-inst"
       let fd = out + ".fdata"
       let _ = run_cmd(d, "rm -f \{shell_quote(fd)}")
-      if run_cmd(d, "\{bolt} \{q} -instrument -instrumentation-file=\{shell_quote(fd)} -o \{shell_quote(inst)} >/dev/null") != 0 {
+      if !bolt_run(d, "\{q} -instrument -instrumentation-file=\{shell_quote(fd)} -o \{shell_quote(inst)}") {
         raise @llvm.LLVMError("llvm-bolt -instrument failed")
       }
       let cmd = x.bolt_train.replace_all(old="{}", new=shell_quote(inst))
-      if run_cmd(d, cmd + " >/dev/null") != 0 {
+      if run_cmd(d, "(" + cmd + ") >/dev/null 2>&1") != 0 && !@fs.path_exists(fd) {
         raise @llvm.LLVMError("bolt training command failed: \{cmd}")
       }
       let _ = run_cmd(d, "rm -f \{shell_quote(inst)}")
@@ -390,8 +439,8 @@ fn Ext::post_link(x : Ext, d : Driver, out : String) -> Unit raise @llvm.LLVMErr
     } else {
       x.bolt
     }
-    let quiet = if d.verbose { "" } else { " >/dev/null 2>&1" }
-    if run_cmd(d, "\{bolt} \{q} -data=\{shell_quote(fd)} \{opts} -o \{q}.bolt\{quiet} && mv \{q}.bolt \{q}") != 0 {
+    if !bolt_run(d, "\{q} -data=\{shell_quote(fd)} \{opts} -o \{q}.bolt") ||
+      run_cmd(d, "mv \{q}.bolt \{q}") != 0 {
       raise @llvm.LLVMError("llvm-bolt optimisation failed")
     }
   }
