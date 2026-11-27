@@ -249,3 +249,34 @@ pub impl Show for LLVMError with output(self, logger) {
     LLVMError(s) => logger.write_string(s)
   }
 }
+
+///|
+extern "C" fn lc_print_module(m : Module) -> Int = "lc_print_module"
+
+///|
+#borrow(out)
+extern "C" fn lc_text_copy(out : Bytes, len : Int) = "lc_text_copy"
+
+///|
+#borrow(keep)
+extern "C" fn lc_internalize(m : Module, keep : Bytes) -> Int = "lc_internalize"
+
+///|
+/// Textual IR of the module (for MoonBit-side IR passes).
+pub fn Module::to_text(self : Module) -> String {
+  let n = lc_print_module(self)
+  let b = Bytes::make(n, b'\x00')
+  lc_text_copy(b, n)
+  let sb = StringBuilder()
+  for x in b {
+    sb.write_char(Int::unsafe_to_char(x.to_int()))
+  }
+  sb.to_string()
+}
+
+///|
+/// Closed-world assumption: give every defined symbol not in `keep`
+/// internal linkage. Returns the number of symbols internalized.
+pub fn Module::internalize(self : Module, keep : Array[String]) -> Int {
+  lc_internalize(self, cstr("," + keep.join(",") + ","))
+}
