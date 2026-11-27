@@ -289,74 +289,90 @@ the load average was about 12 on 8 cores, so the timings are noisy.
   - STOKE finds `vmulss`+`vaddss` → `vfmadd231ss` in a leaf
     `x + v*dt` function.
 
-## Benchmarks vs gcc 14 / clang 19 (2026-11-26, 19:28–19:40 PST)
+## Benchmarks vs gcc 14 / clang 19 (2026-11-27, 02:54–03:09 PST)
 
-Shared box, 8 cores, load average 4.8 at the start rising to 10–12 (other
-jobs). One benchmark process at a time, variants interleaved per round,
-MIN wall time reported. Differences under ~5% are within noise here.
+Final sweep with the 0.3.0 dynamic release binary (system LLVM 19), log in
+`benches/results/2026-11-27-final.log`. The box was quiet this time: load
+average 0.9–1.3 on 8 cores, one benchmark process at a time, variants
+interleaved per round, MIN wall time. Differences under ~3% are noise.
 All builds `-O3 -march=native`; Lua gcc/clang use `-flto` (limitc is always
 whole-program). PGO trains on a different workload than the one measured.
-BOLT for gcc/clang was applied by hand with the same llvm-bolt options
-limitc uses. limitc = the 0.2.0 release binary (static LLVM 19 at the time; same LLVM version as the current dynamic build).
-Scripts: `benches/lua/build_all.sh`, `benches/sqlite/build_all.sh`,
-`benches/bench_all.sh` (log of this run: numbers below).
+BOLT for gcc/clang was applied by hand with the same llvm-bolt options limitc
+uses. Scripts: `benches/lua/build_all.sh`, `benches/sqlite/build_all.sh`,
+`benches/bench_all.sh`. `-Osuper` = every extra optimisation (see above).
 
-Lua 5.4.7 (trained on the official test suite; all variants pass it), ms:
+Lua 5.4.7 (trained on the official test suite; all variants, including both
+`-Osuper` builds, pass it), ms:
 
 | variant | fib | binarytrees | nbody | spectral | strings | total |
 |---|---|---|---|---|---|---|
-| gcc | 97 | 1664 | 645 | 338 | 153 | 2897 |
-| clang | 110 | 1557 | 464 | 343 | 148 | 2622 |
-| limitc | 110 | 1622 | 449 | 324 | 168 | 2673 |
-| gcc PGO | 103 | 1671 | 513 | 295 | 171 | 2753 |
-| clang PGO | 109 | 1689 | 517 | 367 | 147 | 2829 |
-| limitc PGO | 110 | 1571 | 506 | 333 | 150 | 2670 |
-| gcc PGO+BOLT | 99 | 1556 | 499 | 286 | 149 | 2589 |
-| clang PGO+BOLT | 109 | 1636 | 518 | 365 | 141 | 2769 |
-| **limitc PGO+BOLT** | 112 | 1534 | 439 | 326 | 143 | **2554** |
+| gcc | 95 | 1548 | 600 | 329 | 154 | 2726 |
+| clang | 108 | 1512 | 477 | 332 | 143 | 2572 |
+| limitc -O3 | 105 | 1528 | 419 | 304 | 155 | 2511 |
+| limitc -Osuper | 108 | 1562 | 425 | 292 | 150 | 2537 |
+| gcc PGO | 93 | 1529 | 476 | 278 | 145 | 2521 |
+| clang PGO | 101 | 1581 | 546 | 327 | 132 | 2687 |
+| **limitc PGO** | 102 | 1400 | 417 | 318 | 134 | **2371** |
+| gcc PGO+BOLT | 94 | 1465 | 470 | 275 | 143 | 2447 |
+| clang PGO+BOLT | 102 | 1562 | 549 | 336 | 131 | 2680 |
+| limitc PGO+BOLT | 102 | 1429 | 444 | 293 | 132 | 2400 |
+| limitc -Osuper PGO+BOLT | 101 | 1424 | 437 | 301 | 135 | 2398 |
 
-limitc PGO+BOLT is the fastest total, but only 1.4% ahead of gcc PGO+BOLT
-(noise level). Without profiles clang is 2% ahead of limitc; gcc wins `fib`.
+An earlier sweep the same night (02:24 PST, load 1.1) gave the same ranking
+(limitc PGO 2338, gcc PGO+BOLT 2469, gcc PGO 2528). Without profiles limitc
+is ~2% ahead of clang and ~8% ahead of gcc; gcc still wins `fib` and
+`spectral` with a profile. `-Osuper` without a profile does not beat `-O3` on
+Lua (MLGO/Polly/superopt find nothing on an interpreter loop).
 
 sqlite 3.46.1 speedtest1 `--size 60 --memdb` (PGO trained at `--size 10`;
-all `--verify` hashes identical), MIN of 7, ms (second run; first run in
-parentheses, at higher load):
+all `--verify` hashes identical), MIN of 5, ms:
 
-| gcc | clang | limitc | gcc PGO | clang PGO | limitc PGO | limitc PGO+BOLT |
-|---|---|---|---|---|---|---|
-| 968 (1042) | 932 (1044) | 977 (1082) | 964 (1066) | 846 (939) | **817** (865) | **813** (873) |
+| gcc | clang | limitc | limitc -Osuper | gcc PGO | clang PGO | limitc PGO | limitc PGO+BOLT | limitc -Osuper PGO+BOLT |
+|---|---|---|---|---|---|---|---|---|
+| 951 | 914 | 955 | 951 | 953 | 836 | 809 | 805 | **799** |
 
-Without a profile limitc is 1–5% behind gcc/clang; with PGO it is ~3–8%
-ahead of clang PGO and ~15% ahead of gcc PGO in both runs.
+Without a profile limitc ties gcc and is 4% behind clang; with a profile it
+is 3–4% ahead of clang PGO and 15–16% ahead of gcc PGO.
 
-kphp-kdb `common/crc32.c` + `md5.c` microbench (`benches/kphp/micro.c`), ms:
-crc32 gcc 483 / clang 543 / limitc 530; crc64 753 / 710 / 709;
-md5 686 / 611 / 591. Same checksums. gcc wins crc32; limitc wins md5.
+kphp-kdb `common/crc32.c` + `md5.c` (`benches/kphp/micro.c`), ms (no PGO):
+crc32 gcc 428 / clang 481 / limitc 481; crc64 648 / 643 / 642; md5 598 /
+545 / 544. Same checksums. limitc = clang here (same backend); gcc wins crc32.
 
-Benchmark A (1e6-agent env-step): gcc AoS 0.398 ms median, limitc default
-0.374, limitc `limit.toml` (SoA + noalias) 0.269 → 1.48× over gcc.
+Benchmark A (1e6-agent env-step, median): gcc AoS 0.393 ms, limitc default
+0.386, limitc `limit.toml` (SoA + noalias) 0.259 → 1.52× over gcc.
 
-matmul N=1024 naive (`benches/matmul/mm.c`), ms: gcc 503, clang 4090,
-limitc 4121, limitc `--polly` 207. Without Polly limitc ≈ clang
-and gcc is 8× faster on this loop nest (gcc interchanges/vectorizes it;
-LLVM does not). Polly beats gcc 2.4× (works in the shipped dynamic build).
+matmul N=1024 naive (`benches/matmul/mm.c`), ms: gcc 497, clang 3948,
+limitc 3831, limitc `--polly` 179, limitc `-Osuper` 188. Without Polly gcc is
+8× faster (it interchanges the loop nest; LLVM does not); with Polly (shipped
+build) limitc is 2.6–2.8× faster than gcc.
 
-Compile time, kphp-kdb, every file `-O2 -c`, sequential: over the 267 files
-all three compile, limitc 61.8 s, gcc 66.2 s, clang 53.9 s (limitc 0.93× gcc,
-1.15× clang). limitc compiles 273/320, gcc and clang 267.
+Restricted-mode layout (`benches/restricted`, 200k particles, nested
+hot/cold struct, 500 steps), ms: gcc 144.3, clang 348.6, limitc (no pragma)
+300.1, limitc `#pragma limitc restricted` 75.5 → 1.9× gcc. Same energy.
 
-Other measurements (earlier this session, same box):
-- AutoFDO (perf cpu-clock, no LBR) on Lua: no measurable gain
-  (2792/2828 ms vs ≈2600 ms without) — the pipeline works, the profile
-  quality without LBR is not good enough here.
+Hot/cold field split (`tests/fieldsplit/fs.c`, 100k records, 2 hot of 6
+fields, whole-process time incl. init), ms: gcc 48, clang 50, limitc -O3 47,
+limitc `--field-split` 16. Same output.
+
+Compile time, kphp-kdb, every file `-O2 -c`, sequential, over the 267 files
+all three compile: limitc 55.2 s, clang 44.5 s, gcc ≈56.0 s (limitc 0.98×
+gcc, 1.24× clang). gcc's raw sum in the log (472 s) contains one 418 s entry
+for `lists/lists-data.c`, which was the VM being suspended mid-run (the run
+has a 120 s timeout; re-measured: 1.96 s); the figure above substitutes the
+re-measurement. limitc compiles 273/320 files, gcc and clang 267.
+
+Other measurements (earlier, same box):
+- AutoFDO (perf cpu-clock, no LBR) on Lua: no measurable gain.
 - `opt.field-reorder`: synthetic struct 48 → 32 bytes, 0.258 → 0.125 s.
 - Synthesis superoptimizer: 5 rewrites on `tests/opt/superopt_cases.c`;
-  on Lua 1344 roots, 0 rewrites (5.4 s) — LLVM's O3 already covers them.
+  on Lua 0 rewrites — LLVM's O3 already covers them.
 
-Summary: limitc does **not** beat every compiler everywhere. With PGO it was
-fastest on sqlite (clearly) and Lua (marginally); with the Limit-C profile it
-wins Benchmark A; without profiles it is on par with clang and sometimes
-behind gcc (e.g. matmul, fib, crc32).
+Summary: limitc does **not** beat every compiler on every program. With a
+profile it is the fastest on both Lua and sqlite; with layout information
+(restricted mode, `limit.toml`, field split) it wins clearly; with Polly it
+wins matmul; with no profile and no layout hints it is on par with clang
+(same LLVM backend) and sometimes behind gcc (fib, crc32, matmul without
+Polly).
 
 ## Interim and not done
 
