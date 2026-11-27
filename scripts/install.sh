@@ -53,7 +53,7 @@ fi
 
 here="$(cd "$(dirname "$0")" && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 if [ "$SRC" = "__source__" ]; then
-  root="$(cd "$here/.." && pwd)"; "$root/scripts/build-release.sh" >/dev/null
+  root="$(cd "$here/.." && pwd)"; bash "$root/scripts/build-release.sh" >/dev/null
   SRC="$(ls "$root"/release-out/limitc-*-linux-x86_64.tar.gz | tail -1)"
 elif [ -z "$SRC" ]; then
   [ -x "$here/bin/limitc" ] && SRC="$here" || { echo "usage: install.sh [--prefix DIR] TARBALL|--from-source"; exit 1; }

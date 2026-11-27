@@ -11,7 +11,7 @@ LLVM_CONFIG=${LLVM_CONFIG:-$(command -v llvm-config-19 || command -v /usr/lib/ll
 LIBDIR=$($LLVM_CONFIG --libdir)
 export PATH="$HOME/.moon/bin:$PATH"
 VER=$(sed -n 's/^pub let version : String = "\(.*\)"/\1/p' limitc/paths.mbt)
-scripts/unpack-models.sh
+sh scripts/unpack-models.sh
 moon build --target native --release
 # Re-link limitc with an rpath covering the common LLVM 19 locations, so one
 # binary works with Debian/Ubuntu (apt.llvm.org), Fedora and Linuxbrew LLVM 19.
