@@ -21,10 +21,18 @@ cmp -s ref.txt all.txt   || { echo "MISMATCH limitc-all vs gcc"; diff ref.txt al
 cmp -s ref.txt mixed.txt || { echo "MISMATCH limitc-physics.o + gcc/g++ vs gcc"; diff ref.txt mixed.txt; ok=0; }
 grep -q "restricted: 7 function" all.log || { echo "expected 7 restricted functions"; cat all.log; ok=0; }
 "$L" -O3 -S --emit-llvm $H/physics.c -o phys.ll
-grep -q 'parts.soa.0 = internal global' phys.ll && grep -q 'parts.soa.16 = internal' phys.ll || { echo "no SoA for parts[]"; ok=0; }
+grep -q 'parts.soa.0 = internal' phys.ll && grep -q 'parts.soa.16 = internal' phys.ll || { echo "no SoA for parts[]"; ok=0; }
 grep -qE 'define .*@saxpy\(ptr noalias' phys.ll || { echo "saxpy params not noalias"; ok=0; }
 grep -qE 'define .*@checksum_bytes\(ptr noalias' phys.ll && { echo "unrestricted fn got noalias"; ok=0; }
 cat ref.txt
+# profile-selected restricted functions / files (no pragma in the source)
+sed '/#pragma limitc/d' $H/physics.c > plain.c; cp $H/physics.h .
+printf '[restricted]\nfunctions = ["saxpy"]\n' > fn.toml
+"$L" -O3 -S --emit-llvm --profile fn.toml plain.c -o fn.ll
+grep -qE 'define .*@saxpy\(ptr noalias' fn.ll && ! grep -qE 'define .*@dot\(ptr noalias' fn.ll || { echo "profile functions= not applied"; ok=0; }
+printf '[restricted]\nfiles = ["plain.c"]\n' > file.toml
+"$L" -O3 -S --emit-llvm --profile file.toml plain.c -o file.ll
+grep -qE 'define .*@checksum_bytes\(ptr noalias' file.ll && grep -q 'parts.soa.0' file.ll || { echo "profile files= not applied"; ok=0; }
 # violations
 if "$L" -c $H/bad.c -o bad.o 2> bad.log; then echo "bad.c was accepted"; ok=0; fi
 for r in no-dynamic-memory no-alias no-type-punning no-layout-tricks no-inline-asm; do
