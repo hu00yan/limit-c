@@ -6,7 +6,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/.." && pwd)"
-L="${LIMITC:-$root/_build/native/release/build/limitc/limitc.exe}"
+L="$(sh "$(cd "$(dirname "$0")/.." && pwd)/scripts/limitc-path.sh")"
 run="${TMPDIR:-/tmp}/limitc-bench"; mkdir -p "$run"
 N="${N_AGENTS:-1000000}"; ITERS="${N_ITERS:-50}"
 "$L" -O3 -c "$here/env_step.c" -Denv_step=env_step_default -o "$run/default.o"

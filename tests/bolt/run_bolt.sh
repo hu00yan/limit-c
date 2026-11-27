@@ -1,7 +1,7 @@
 #!/bin/bash
 # Post-link BOLT driven by limitc flags: --bolt-train="CMD with {} = binary".
 set -e
-R=$(cd "$(dirname "$0")/../.." && pwd); L=${LIMITC:-$R/_build/native/release/build/limitc/limitc.exe}
+R=$(cd "$(dirname "$0")/../.." && pwd); L=$(sh "$(cd "$(dirname "$0")/../.." && pwd)/scripts/limitc-path.sh")
 command -v llvm-bolt >/dev/null || [ -x /usr/lib/llvm-19/bin/llvm-bolt ] || { echo "llvm-bolt missing: skip"; exit 0; }
 T=$(mktemp -d); cd $T
 cat > app.c <<'C'

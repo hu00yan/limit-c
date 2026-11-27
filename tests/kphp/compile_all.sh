@@ -4,7 +4,7 @@
 # summed over files that all three compile.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 K="${KPHP:-$root/bench-src/kphp-kdb}"
-L="${LIMITC:-$root/_build/native/release/build/limitc/limitc.exe}"
+L="$(sh "$(cd "$(dirname "$0")/../.." && pwd)/scripts/limitc-path.sh")"
 out="${TMPDIR:-/tmp}/limitc-kall"; mkdir -p "$out"
 OPT="${OPT:--O2}"
 FLAGS="$OPT -fwrapv -fno-strict-aliasing -fcommon -DCOMMIT=\"limitc\" -I common -I binlog -I net -I kfs -I drinkless -I skat -I vv -I ."

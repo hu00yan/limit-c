@@ -2,7 +2,7 @@
 # Hot/cold field split of internal static struct arrays (--field-split / opt.field-split / -Osuper).
 set -e
 cd "$(dirname "$0")"
-L=${LIMITC:-../../_build/native/debug/build/limitc/limitc.exe}
+L=$(sh ../../scripts/limitc-path.sh)
 T=$(mktemp -d)
 for f in fs escape; do
   gcc -O2 $f.c -o $T/${f}_gcc
