@@ -1,0 +1,363 @@
+// MLGO inlining advisor in MoonBit: per call site, approximate the MLGO
+// features from textual LLVM IR, ask the official inlining-Oz-v1.2 policy
+// (run by the TFLite interpreter in tflite.mbt) and pin the decision as a
+// call-site attribute (alwaysinline / noinline) so the LLVM pipeline obeys it.
+// Port of the earlier scripts/opt/mlgo_inliner.py (features are approximate,
+// weights are the official ones).
+
+///|
+let oz_threshold = 25
+
+///|
+let call_penalty = 5
+
+///|
+let last_call_static_bonus = 15000
+
+///|
+struct FnInfo {
+  name : String
+  first : Int // index of first body line
+  last : Int // index of closing "}"
+  internal : Bool
+  noinline : Bool
+  mut n_bbs : Int
+  mut n_insts : Int
+  mut n_loops : Int
+  mut n_edges : Int
+  mut n_switches : Int
+  mut n_cond : Int
+}
+
+///|
+fn ident_end(s : String, start : Int) -> Int {
+  let mut i = start
+  while i < s.length() {
+    let c = s.at(i).to_int()
+    if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' ||
+      c == '.' || c == '$' {
+      i += 1
+    } else {
+      break
+    }
+  }
+  i
+}
+
+///|
+fn label_refs(line : String) -> Array[String] {
+  let out = []
+  let mut i = 0
+  while true {
+    match line.view(start_offset=i).find("label %") {
+      None => break
+      Some(p) => {
+        let s = i + p + 7
+        let e = ident_end(line, s)
+        out.push(line.view(start_offset=s, end_offset=e).to_string())
+        i = e
+      }
+    }
+  }
+  out
+}
+
+///|
+fn parse_fns(lines : Array[String]) -> Array[FnInfo] {
+  let out = []
+  let mut i = 0
+  while i < lines.length() {
+    let l = lines[i]
+    if l.has_prefix("define ") {
+      let at = l.find("@").unwrap_or(0)
+      let e = ident_end(l, at + 1)
+      let name = l.view(start_offset=at + 1, end_offset=e).to_string()
+      let mut j = i + 1
+      while j < lines.length() && lines[j] != "}" {
+        j += 1
+      }
+      let f = {
+        name,
+        first: i + 1,
+        last: j,
+        internal: l.contains(" internal ") || l.contains(" private "),
+        noinline: l.contains("noinline") || l.contains("optnone"),
+        n_bbs: 1,
+        n_insts: 0,
+        n_loops: 0,
+        n_edges: 0,
+        n_switches: 0,
+        n_cond: 0,
+      }
+      let seen : Map[String, Bool] = {}
+      for k in (i + 1)..<j {
+        let t = lines[k].trim(chars=" \t").to_string()
+        if t.length() == 0 || t.has_prefix(";") {
+          continue
+        }
+        if !lines[k].has_prefix(" ") && t.contains(":") {
+          let lab = t.view(end_offset=t.find(":").unwrap_or(0)).to_string()
+          if !seen.contains(lab) {
+            seen[lab] = true
+            f.n_bbs += 1
+          }
+          continue
+        }
+        f.n_insts += 1
+        if t.has_prefix("switch ") {
+          f.n_switches += 1
+          f.n_cond += 1
+          f.n_edges += label_refs(t).length()
+        } else if t.has_prefix("br ") {
+          let ds = label_refs(t)
+          f.n_edges += ds.length()
+          if ds.length() >= 2 {
+            f.n_cond += 1
+          }
+          for d in ds {
+            if seen.contains(d) {
+              f.n_loops += 1
+            }
+          }
+        }
+      }
+      out.push(f)
+      i = j + 1
+    } else {
+      i += 1
+    }
+  }
+  out
+}
+
+///|
+struct Site {
+  line : Int
+  callee : String
+  args : Array[String]
+}
+
+///|
+fn split_args(inner : String) -> Array[String] {
+  let parts = []
+  let mut depth = 0
+  let buf = StringBuilder()
+  for i in 0..<inner.length() {
+    let c = inner.at(i).to_int()
+    if c == '(' || c == '{' || c == '[' || c == '<' {
+      depth += 1
+      buf.write_char(Int::unsafe_to_char(c))
+    } else if c == ')' || c == '}' || c == ']' || c == '>' {
+      depth -= 1
+      buf.write_char(Int::unsafe_to_char(c))
+    } else if c == ',' && depth == 0 {
+      parts.push(buf.to_string().trim(chars=" ").to_string())
+      buf.reset()
+    } else {
+      buf.write_char(Int::unsafe_to_char(c))
+    }
+  }
+  let last = buf.to_string().trim(chars=" ").to_string()
+  if last != "" {
+    parts.push(last)
+  }
+  parts
+}
+
+///|
+fn call_site(line : String, idx : Int) -> Site? {
+  let t = line.trim(chars=" \t").to_string()
+  if !(t.contains("call ") && (t.has_prefix("call ") || t.has_prefix("tail call ") ||
+    t.has_prefix("notail call ") || t.contains(" = call ") || t.contains(" = tail call "))) {
+    return None
+  }
+  if t.contains("musttail") || t.contains(" asm ") {
+    return None
+  }
+  let at = match t.find("@") {
+    Some(a) => a
+    None => return None
+  }
+  let e = ident_end(t, at + 1)
+  let callee = t.view(start_offset=at + 1, end_offset=e).to_string()
+  if callee.has_prefix("llvm.") || e >= t.length() || t.at(e).to_int() != '(' {
+    return None
+  }
+  let mut depth = 0
+  let mut close = e
+  for j in e..<t.length() {
+    let c = t.at(j).to_int()
+    if c == '(' {
+      depth += 1
+    } else if c == ')' {
+      depth -= 1
+      if depth == 0 {
+        close = j
+        break
+      }
+    }
+  }
+  let inner = t.view(start_offset=e + 1, end_offset=close).to_string()
+  Some({ line: idx, callee, args: if inner == "" { [] } else { split_args(inner) } })
+}
+
+///|
+fn is_const_arg(a : String) -> Bool {
+  if a.contains("null") || a.contains("undef") || a.contains("poison") || a.contains("zeroinitializer") {
+    return true
+  }
+  if a.contains("%") || a.contains("@") {
+    return false
+  }
+  a.has_prefix("i") || a.has_prefix("float ") || a.has_prefix("double ")
+}
+
+///|
+pub struct Decision {
+  caller : String
+  callee : String
+  decision : Int
+  cost_estimate : Int
+}
+
+///|
+pub fn features(
+  caller_bbs : Int,
+  caller_cond : Int,
+  callee : FnInfo?,
+  nargs : Int,
+  const_args : Int,
+  users : Int,
+  is_last : Bool,
+) -> Map[String, Double] {
+  let (cost, bbs, insts, loops, multi, cond, sw, internal, edges) = match callee {
+    None => (400, 8, 40, 0, 1, 4, 0, false, 0)
+    Some(c) => (
+      c.n_insts.max(1),
+      c.n_bbs,
+      c.n_insts,
+      c.n_loops,
+      if c.n_bbs > 1 { 1 } else { 0 },
+      c.n_cond,
+      c.n_switches,
+      c.internal,
+      c.n_edges,
+    )
+  }
+  let callsite_cost = call_penalty + nargs
+  let last_bonus = if is_last && internal { last_call_static_bonus } else { 0 }
+  let mut default = if cost + callsite_cost - last_bonus / 1000 <= oz_threshold { 1 } else { 0 }
+  if last_bonus > 0 && users <= 1 {
+    default = 1
+  }
+  let f : Map[String, Double] = {}
+  let set = fn(k : String, v : Int) { f[k] = v.to_double() }
+  set("call_argument_setup", 2 * nargs)
+  set("call_penalty", call_penalty)
+  set("callee_basic_block_count", bbs)
+  set("callee_conditionally_executed_blocks", cond)
+  set("callee_users", users.max(1))
+  set("caller_basic_block_count", caller_bbs)
+  set("caller_conditionally_executed_blocks", caller_cond)
+  set("callsite_cost", callsite_cost)
+  set("constant_args", const_args)
+  set("cost_estimate", cost)
+  set("edge_count", edges)
+  set("inlining_default", default)
+  set("is_multiple_blocks", multi)
+  set("last_call_to_static_bonus", last_bonus)
+  set("lowered_call_arg_setup", 2 * nargs)
+  set("node_count", insts)
+  set("nr_ctant_params", const_args)
+  set("num_loops", loops)
+  set("switch_penalty", 5 * sw)
+  set("threshold", oz_threshold)
+  f
+}
+
+///|
+pub fn Model::decide(self : Model, feats : Map[String, Double]) -> Int raise TFLiteError {
+  let feed : Map[Int, Double] = {}
+  for k, v in feats {
+    match self.input_index(k) {
+      Some(i) => feed[i] = v
+      None => ()
+    }
+  }
+  self.invoke(feed)
+  self.output_value().to_int()
+}
+
+///|
+fn annotate(line : String, attr : String) -> String {
+  if line.contains("alwaysinline") || line.contains("noinline") {
+    line
+  } else {
+    match line.find(", !") {
+      Some(p) => line.view(end_offset=p).to_string() + " " + attr + line.view(start_offset=p).to_string()
+      None => line + " " + attr
+    }
+  }
+}
+
+///|
+/// Annotate every direct call to a defined function with the policy decision.
+pub fn apply(ir : String, model : Model) -> (String, Array[Decision]) raise TFLiteError {
+  let lines = ir.split("\n").map(x => x.to_string()).collect()
+  let fns = parse_fns(lines)
+  let by_name : Map[String, FnInfo] = {}
+  for f in fns {
+    by_name[f.name] = f
+  }
+  let sites_of : Map[String, Array[Site]] = {}
+  let users : Map[String, Int] = {}
+  for f in fns {
+    let ss = []
+    for k in f.first..<f.last {
+      match call_site(lines[k], k) {
+        Some(s) => {
+          ss.push(s)
+          if s.callee != f.name {
+            users[s.callee] = users.get(s.callee).unwrap_or(0) + 1
+          }
+        }
+        None => ()
+      }
+    }
+    sites_of[f.name] = ss
+  }
+  let out = []
+  for f in fns {
+    for s in sites_of[f.name] {
+      if s.callee == f.name {
+        continue
+      }
+      let callee = by_name.get(s.callee)
+      match callee {
+        None => continue // declarations cannot be inlined
+        Some(c) => if c.noinline { continue }
+      }
+      let u = users.get(s.callee).unwrap_or(1)
+      let is_last = callee.map(c => c.internal).unwrap_or(false) && u <= 1
+      let nconst = s.args.filter(a => is_const_arg(a)).length()
+      let feats = features(f.n_bbs, f.n_cond, callee, s.args.length(), nconst, u, is_last)
+      let d = model.decide(feats)
+      lines[s.line] = annotate(lines[s.line], if d == 1 { "alwaysinline" } else { "noinline" })
+      out.push({
+        caller: f.name,
+        callee: s.callee,
+        decision: d,
+        cost_estimate: feats["cost_estimate"].to_int(),
+      })
+    }
+  }
+  (lines.join("\n"), out)
+}
+
+///|
+pub fn load_model(path : String) -> Model raise TFLiteError {
+  let b = try @fs.read_file_to_bytes(path) catch {
+    _ => raise TFLiteError("cannot read \{path}")
+  }
+  Model::load(b)
+}
