@@ -1,0 +1,65 @@
+// -Osuper / --superopt-all: every slow or extra-dependency optimisation that
+// is semantics-preserving, in one switch.
+//
+//   always: -O3, whole-program LTO, MLGO inliner, Polly, z3 superoptimizer,
+//           hot/cold splitting, restricted-mode optimisations (per file/fn)
+//   if safe: closed-world internalisation (executable link, only sources as
+//           inputs, no -shared / -rdynamic / export-dynamic)
+//   if a profile exists: instrumented PGO (./limitc-profile/ or
+//           default.profdata), sample PGO (./limitc-profile/perf.prof),
+//           machine-function splitting; BOLT with <out>.fdata
+//   never implicitly: -ffast-math / FP contraction (STOKE's FMA rewrites are
+//           applied only with -ffast-math / -ffp-contract=fast), field
+//           reordering (changes struct layout seen by other TUs / C++).
+
+///|
+fn Driver::apply_super(d : Driver) -> Unit {
+  if !d.osuper {
+    return
+  }
+  let notes = []
+  d.opt = 3
+  d.lto = true
+  d.mlgo = true
+  d.superopt = true
+  d.x.polly = true
+  d.x.hot_cold = true
+  notes.push("O3+LTO, MLGO inliner, Polly, z3 superopt, hot/cold split")
+  // closed world only when nothing outside this link can reference our symbols
+  let has_obj = d.inputs.iter().any(f => has_ext(f, [".o", ".a", ".so"]) || f.contains(".so."))
+  let exports = d.link_args.iter().any(a => a == "-rdynamic" || a == "-shared" ||
+    a.contains("export-dynamic") || a.contains("-E,") || a == "-Wl,-E")
+  // C++: libstdc++ may call user replacements (operator new, ...) by name
+  let any_cxx = d.inputs.iter().any(f => is_cxx(f)) || d.lang == "c++"
+  if d.mode == "link" && !has_obj && !exports && !any_cxx {
+    d.closed_world = true
+    notes.push("closed-world")
+  } else {
+    notes.push("closed-world skipped (objects, C++ or exported symbols in link)")
+  }
+  // profiles, if any were collected
+  if d.x.prof_use == "" && d.x.sample_use == "" {
+    if @fs.path_exists("limitc-profile/perf.prof") {
+      d.x.sample_use = "limitc-profile/perf.prof"
+      d.x.debug = true
+    } else if (@fs.is_dir("limitc-profile") catch { _ => false }) {
+      d.x.prof_use = "limitc-profile"
+    } else if @fs.path_exists("default.profdata") {
+      d.x.prof_use = "default.profdata"
+    }
+  }
+  if d.x.prof_use != "" || d.x.sample_use != "" {
+    d.x.split_machine_fns = true
+    notes.push("PGO (\{d.x.prof_use}\{d.x.sample_use}) + machine-function splitting")
+  } else {
+    notes.push("no profile found (collect one with -fprofile-generate=limitc-profile)")
+  }
+  let out = if d.output == "" { "a.out" } else { d.output }
+  if d.x.bolt == "" && d.mode == "link" && @fs.path_exists(out + ".fdata") {
+    d.x.bolt = out + ".fdata"
+    notes.push("BOLT with \{out}.fdata")
+  }
+  if d.verbose {
+    @cfront.eprint("[limitc] -Osuper: " + notes.join("; ") + "\n")
+  }
+}

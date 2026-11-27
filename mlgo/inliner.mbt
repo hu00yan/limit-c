@@ -326,6 +326,12 @@ pub fn apply(ir : String, model : Model) -> (String, Array[Decision]) raise TFLi
     }
     sites_of[f.name] = ss
   }
+  // Safety rails LLVM's own ML advisor gets from the inliner: never force
+  // inlining inside a recursive SCC, never force a big callee, and cap how
+  // much any one caller may grow (the model's "yes" is then left to LLVM).
+  let scc = scc_ids(fns, sites_of)
+  // 1. model decision for every site
+  let dec : Map[Int, Int] = {} // line -> decision
   let out = []
   for f in fns {
     for s in sites_of[f.name] {
@@ -342,13 +348,45 @@ pub fn apply(ir : String, model : Model) -> (String, Array[Decision]) raise TFLi
       let nconst = s.args.filter(a => is_const_arg(a)).length()
       let feats = features(f.n_bbs, f.n_cond, callee, s.args.length(), nconst, u, is_last)
       let d = model.decide(feats)
-      lines[s.line] = annotate(lines[s.line], if d == 1 { "alwaysinline" } else { "noinline" })
+      dec[s.line] = d
       out.push({
         caller: f.name,
         callee: s.callee,
         decision: d,
         cost_estimate: feats["cost_estimate"].to_int(),
       })
+    }
+  }
+  // 2. force the "yes" sites bottom-up with the size of everything that will
+  //    be inlined transitively (alwaysinline sites are copied along).
+  let eff : Map[String, Int] = {}
+  fn effsize(name : String) -> Int {
+    match eff.get(name) {
+      Some(e) => return e
+      None => ()
+    }
+    eff[name] = 1 << 30 // cycle guard
+    let f = by_name[name]
+    let mut total = f.n_insts
+    for s in sites_of.get(name).unwrap_or([]) {
+      if dec.get(s.line) != Some(1) || scc.get(name) == scc.get(s.callee) {
+        continue
+      }
+      let ce = effsize(s.callee)
+      if ce <= max_forced_callee && total + ce <= max_caller_growth.max(f.n_insts * 2) {
+        lines[s.line] = annotate(lines[s.line], "alwaysinline")
+        total += ce
+      }
+    }
+    eff[name] = total
+    total
+  }
+  for f in fns {
+    let _ = effsize(f.name)
+    for s in sites_of[f.name] {
+      if dec.get(s.line) == Some(0) {
+        lines[s.line] = annotate(lines[s.line], "noinline")
+      }
     }
   }
   (lines.join("\n"), out)
@@ -360,4 +398,62 @@ pub fn load_model(path : String) -> Model raise TFLiteError {
     _ => raise TFLiteError("cannot read \{path}")
   }
   Model::load(b)
+}
+
+///|
+let max_forced_callee : Int = 400
+
+///|
+let max_caller_growth : Int = 4000
+
+///|
+/// Strongly connected components of the direct-call graph (Tarjan).
+fn scc_ids(fns : Array[FnInfo], sites_of : Map[String, Array[Site]]) -> Map[String, Int] {
+  let index : Map[String, Int] = {}
+  let low : Map[String, Int] = {}
+  let on : Map[String, Bool] = {}
+  let stack : Array[String] = []
+  let comp : Map[String, Int] = {}
+  let defined : Map[String, Bool] = {}
+  for f in fns {
+    defined[f.name] = true
+  }
+  let mut counter = 0
+  let mut ncomp = 0
+  fn strong(v : String) -> Unit {
+    index[v] = counter
+    low[v] = counter
+    counter += 1
+    stack.push(v)
+    on[v] = true
+    for s in sites_of.get(v).unwrap_or([]) {
+      let w = s.callee
+      if !defined.contains(w) {
+        continue
+      }
+      if !index.contains(w) {
+        strong(w)
+        low[v] = low[v].min(low[w])
+      } else if on.contains(w) {
+        low[v] = low[v].min(index[w])
+      }
+    }
+    if low[v] == index[v] {
+      while true {
+        let w = stack.pop().unwrap()
+        on.remove(w)
+        comp[w] = ncomp
+        if w == v {
+          break
+        }
+      }
+      ncomp += 1
+    }
+  }
+  for f in fns {
+    if !index.contains(f.name) {
+      strong(f.name)
+    }
+  }
+  comp
 }

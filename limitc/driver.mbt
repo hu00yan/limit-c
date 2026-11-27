@@ -25,6 +25,7 @@ struct Driver {
   mut superopt : Bool
   mut mlgo : Bool
   mut closed_world : Bool
+  mut osuper : Bool
   mut stoke : Bool
   mut pic : Bool
   mut cpu : String
@@ -49,6 +50,9 @@ fn usage() -> Unit {
       #|  --superopt           z3-verified integer superoptimizer (MoonBit + z3 FFI)
       #|  --stoke              STOKE-style search over each function's XMM code (report only)
       #|  --closed-world       internalize everything but main (whole-program)
+      #|  -Osuper, --superopt-all  every slow/extra-dependency optimisation that keeps
+      #|                       semantics: O3+LTO, MLGO, Polly, superopt, closed-world
+      #|                       when safe, PGO/BOLT when a profile exists
       #|  -v                   timings
     ),
   )
@@ -110,6 +114,7 @@ fn parse_args(args : Array[String]) -> Driver {
     superopt: false,
     mlgo: false,
     closed_world: false,
+    osuper: false,
     stoke: false,
     pic: true,
     cpu: "native",
@@ -191,6 +196,10 @@ fn parse_args(args : Array[String]) -> Driver {
       "-O1" => d.opt = 1
       "-O" | "-O2" => d.opt = 2
       "-O3" => d.opt = 3
+      "-Osuper" | "--superopt-all" => {
+        d.opt = 3
+        d.osuper = true
+      }
       "-Ofast" => {
         d.opt = 3
         d.x.fast_math = true
@@ -614,6 +623,7 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
     }
     return
   }
+  d.apply_super()
   d.x.prepare_profiles(d)
   @llvm.set_cl_options(d.x.cl_options())
   let tm = @llvm.TargetMachine::host(opt=d.opt.min(3), cpu=d.cpu, features=if d.cpu == "native" { "native" } else { "" }, pic=d.pic)
