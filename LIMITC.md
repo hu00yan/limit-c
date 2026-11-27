@@ -73,6 +73,7 @@ Toolchain features (all driven by limitc flags, in-process where LLVM allows):
 | `--polly` / `opt.polly` | Polly (tiling, stripmine vectorizer), in process from the system libLLVM-19 |
 | `--hot-cold-split`, `-fsplit-machine-functions` | LLVM hot/cold IR splitting / MFS (MFS needs a profile) |
 | `opt.field-reorder` | struct fields laid out by alignment (padding minimised; first field fixed; skipped for packed structs and system headers). **Changes struct layout**: only for programs whose structs are not shared with code built by another compiler; `-Osuper` never enables it |
+| `--field-split` / `opt.field-split` | hot/cold **field splitting** of internal data: a `static` array of structs (no relocations, every use is `a[i].f…` or `a->f…`, address never escapes) is split by a static profile (each access weighs 8^loop-depth). Fields with ≥10% of the hottest field's weight get their own array (SoA); the rest stay together in one packed `<name>.cold` array. Initializers are transposed. Exported/escaping data keeps the C layout, so the ABI does not change (`tests/fieldsplit/run_fieldsplit.sh`) |
 | `--superopt` | Souper-style: enumerative synthesis (cost ≤ 2, observational-equivalence pruning, constants from examples) over integer expression trees of depth ≤ 4 that may span basic blocks; proofs via z3 |
 | `--stoke`, `-ffp-contract=fast`, `-ffast-math`, `-Ofast`, `opt.stoke-apply` | STOKE search reports; its FMA rewrite is applied only under an explicit contract/fast-math option |
 | `-fno-strict-aliasing` | turns off the clang-compatible TBAA metadata cfront now emits |
@@ -85,7 +86,8 @@ One switch for every slow or extra-dependency optimisation that keeps the
 program's semantics:
 
 - always: `-O3`, whole-program LTO, the MLGO inliner, Polly, the z3
-  superoptimizer, hot/cold function splitting, and the restricted-mode
+  superoptimizer, hot/cold function splitting, hot/cold field splitting of
+  internal static struct arrays (ABI-neutral), and the restricted-mode
   optimisations wherever restricted code exists;
 - closed-world internalisation when it is safe: an executable link whose
   inputs are all sources, no C++ (libstdc++ may call user replacements by
@@ -358,27 +360,38 @@ behind gcc (e.g. matmul, fib, crc32).
 
 ## Interim and not done
 
+Optimisation status (2026-11-27):
+
+| item | status |
+|---|---|
+| sanitizers (ASan/TSan/MSan/UBSan) | done (14/14 tests) |
+| PGO (instrumented), AutoFDO (sample) | done; AutoFDO gives no gain here because the VM has no LBR |
+| BOLT | done (instrument → train → optimise; mold avoided for BOLT links) |
+| `-fuse-ld` | done (mold > lld > gold > bfd) |
+| Polly | done, and it works in the shipped build: Debian/Ubuntu's `libLLVM.so.19.1` contains Polly, which limitc registers in process (`dlsym(getPollyPluginInfo)`); matmul 3.9 s → 0.18 s |
+| hot/cold function splitting, MFS | done |
+| hot/cold field splitting | done for internal static struct arrays (`--field-split`, in `-Osuper`); restricted mode does full SoA. Heap-allocated or exported structs are NOT split: that needs whole-program escape analysis and changes the C ABI |
+| field reordering | done (opt-in, layout change, never in `-Osuper`) |
+| MLGO inliner | done (MoonBit TFLite interpreter, official model, safety budgets) |
+| Souper-style superopt | done for integer DAGs of depth ≤4 across basic blocks, z3-proved; no select/min/max/FP ops; the candidate set is enumerated (not CEGIS) |
+| FP/SIMD superopt | partial: STOKE finds `mul+add → fma` and similar 8-op XMM sequences, but only *reports* them; under `-ffast-math`/`-ffp-contract=fast`/`opt.stoke-apply` the same rewrites are made by setting LLVM's FP fast-math/contract flags, which LLVM's instcombine/DAG then applies. No FP rewrite is synthesized by limitc's own z3 superoptimizer (z3 FP proofs under fast-math have no exact semantics to prove against) |
+| Propeller | NOT feasible on this VM: Propeller needs LBR/branch-stack samples (`perf record -b`) and `create_llvm_prof`; this VM exposes no hardware PMU (`perf list hw` is empty) and the tool is not packaged in Debian. BOLT covers the same layout optimisation from instrumentation |
+| MLGO regalloc | NOT feasible without a custom LLVM: `llc-19 -regalloc-enable-advisor=release` and `=development` both print "Requested regalloc eviction advisor analysis could not be created. Using default" — Debian's LLVM 19 is built without the AOT model and without TFLite. The model is vendored but unused |
+| `-march=native` | passed through to the LLVM target machine |
+
+Other interim items:
+
 - **Final link** uses the system `cc`/`c++` (GNU ld). This is interim: libLLD
   has no C API, so linking in process would need a C++ shim.
 - **C++** is compiled by a `clang++ -emit-llvm` subprocess. This is by
   design, because clang++ is the C++ frontend. The bitcode is then optimized
   and linked in process with the C IR.
-- **STOKE** only reports what it finds and does not rewrite code. FMA
-  contraction changes rounding, so it matches only within a tolerance.
-  The search space is the v0 one: 8 XMM ops, compared over random tests.
 - **MLGO** applies its decisions as `alwaysinline`/`noinline` attributes
-  before the standard pipeline runs. It does not replace LLVM's internal
-  InlineAdvisor. The regalloc model is vendored but not used.
-- **MLGO regalloc** cannot run: Debian's LLVM 19 is built without the
-  TFLite/AOT regalloc advisor; it would require shipping a custom LLVM build.
-- **Propeller** is not done (BOLT is); hot/cold *field* splitting by profile
-  is not done (field reordering by alignment is).
-- **AutoFDO** works end to end but showed no gain without LBR.
+  before the standard pipeline runs; it does not replace LLVM's
+  InlineAdvisor. With an instrumented profile `-Osuper` turns MLGO and
+  closed-world off (they would change CFG hashes and discard counts).
 - **macOS/M1** unsupported (see Distribution).
 - **CI and packaging recipes** are written but never run on GitHub; release
-  URLs/sha256 are placeholders.
-- **The superoptimizer** works on integer DAGs of depth ≤3 inside one basic
-  block, and its candidate set is enumerated rather than synthesized
-  (unlike Souper's CEGIS).
-- **SoA** rewrites only `T *p` parameters indexed as `p[i].f`. The linter
-  rejects other uses when the level is `error`.
+  URLs/sha256 are placeholders. Nothing has been released or pushed.
+- **SoA of parameters** (`limit.toml` `rules.soa`, `abi = "params"`)
+  rewrites only `T *p` parameters indexed as `p[i].f`.
