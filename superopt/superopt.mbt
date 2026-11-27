@@ -472,7 +472,7 @@ fn synthesize(
 
 ///|
 /// Run the superoptimizer over textual LLVM IR. Returns the rewritten text.
-pub fn run(ir : String, max_roots~ : Int = 2000) -> (String, Stats) {
+pub fn run(ir : String, max_roots~ : Int = 2000, cross_block~ : Bool = true) -> (String, Stats) {
   let lines = ir.split("\n").map(x => x.to_string()).collect()
   let stats = { roots: 0, candidates: 0, z3_calls: 0, rewrites: 0, log: [] }
   let mut i = 0
@@ -522,7 +522,9 @@ pub fn run(ir : String, max_roots~ : Int = 2000) -> (String, Stats) {
         }
         match defs.get(s) {
           Some(d) =>
-            if depth < 3 && d.block == blk && uses.get(s).unwrap_or(2) == 1 &&
+            // cross-block: a single-use def dominates its only use, and its
+            // operands dominate it, so the rewrite at the root is valid
+            if depth < 4 && (d.block == blk || cross_block) && uses.get(s).unwrap_or(2) == 1 &&
               (d.op != "shl" && d.op != "lshr" && d.op != "ashr" || is_int_literal(d.b)) {
               return Bin(d.op, build(d.a, depth + 1, blk), build(d.b, depth + 1, blk))
             }
