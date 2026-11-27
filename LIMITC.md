@@ -367,7 +367,7 @@ Full regression on 2026-11-27, 03:17–03:31 PST (load < 1), log in
   - rely on float UB;
   - or need `stdatomic.h`, `&&label` static initializers, or complex
     designators.
-- Release 0.3.0: `bin/limitc` 1,398,112 bytes (1.4 MB), tarball 790 KB;
+- Release build (numbered 0.3.0 at the time; the first public release is 0.1.0): `bin/limitc` 1,398,112 bytes (1.4 MB), tarball 790 KB;
   NEEDED `libm`, `libLLVM.so.19.1`, `libstdc++`, `libc`. Installed with
   `install.sh` and ran `-Osuper` successfully; with libLLVM hidden the
   binary refuses to start ("libLLVM.so.19.1: cannot open shared object").
@@ -405,7 +405,7 @@ Full regression on 2026-11-27, 03:17–03:31 PST (load < 1), log in
 
 ## Benchmarks vs gcc 14 / clang 19 (2026-11-27, 02:54–03:09 PST)
 
-Final sweep with the 0.3.0 dynamic release binary (system LLVM 19), log in
+Final sweep with the release binary (then numbered 0.3.0, same code as public 0.1.0 for these benchmarks) (system LLVM 19), log in
 `benches/results/2026-11-27-final.log`. The box was quiet this time: load
 average 0.9–1.3 on 8 cores, one benchmark process at a time, variants
 interleaved per round, MIN wall time. Differences under ~3% are noise.

@@ -15,5 +15,5 @@ see THIRD_PARTY.md for the full list and license texts.
   Copyright (c) 2019 Rui Ueyama. See chibicc/LICENSE.
 - parser/c.g4 (ANTLR C grammar): BSD License,
   Copyright (c) 2013 Sam Harwell. See the header of parser/c.g4.
-- third_party/mlgo/*/model.tflite (LLVM MLGO policy models from
+- third_party/mlgo/ (LLVM MLGO policy model and specs from
   google/ml-compiler-opt): Apache License 2.0, Copyright Google LLC.

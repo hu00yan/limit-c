@@ -23,3 +23,4 @@ bench-src/
 *.profraw
 *.profdata
 limitc-profile/
+third_party/mlgo/*/model.tflite

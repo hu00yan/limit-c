@@ -11,6 +11,7 @@ LLVM_CONFIG=${LLVM_CONFIG:-$(command -v llvm-config-19 || command -v /usr/lib/ll
 LIBDIR=$($LLVM_CONFIG --libdir)
 export PATH="$HOME/.moon/bin:$PATH"
 VER=$(sed -n 's/^pub let version : String = "\(.*\)"/\1/p' limitc/paths.mbt)
+scripts/unpack-models.sh
 moon build --target native --release
 # Re-link limitc with an rpath covering the common LLVM 19 locations, so one
 # binary works with Debian/Ubuntu (apt.llvm.org), Fedora and Linuxbrew LLVM 19.
@@ -33,5 +34,7 @@ cp LIMITC.md README.md LICENSE NOTICE THIRD_PARTY.md scripts/install.sh $pkg/
 cp chibicc/LICENSE $pkg/LICENSE.chibicc
 cp third_party/mlgo/README.md $pkg/share/limitc/third_party/mlgo/
 tar -C release-out -czf $pkg.tar.gz $(basename $pkg)
+cp scripts/get.sh release-out/get.sh
+(cd release-out && sha256sum $(basename $pkg.tar.gz) get.sh > SHA256SUMS)
 ls -la release-out/limitc $pkg.tar.gz
 echo "NEEDED:"; readelf -d release-out/limitc | grep -E "NEEDED|RUNPATH"

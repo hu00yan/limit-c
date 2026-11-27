@@ -3,9 +3,9 @@
 Shipped so `--opt mlgo` can actually run a policy. These are the
 release artifacts from [google/ml-compiler-opt](https://github.com/google/ml-compiler-opt):
 
-- `inlining-Oz-v1.2/model.tflite` — inliner policy trained for `-Oz`
+- `inlining-Oz-v1.2/model.tflite` (stored as `model.tflite.b64`; `scripts/unpack-models.sh` decodes it) — inliner policy trained for `-Oz`
   ([release](https://github.com/google/ml-compiler-opt/releases/tag/inlining-Oz-v1.2), 2025-04-08)
-- `regalloc-evict-v1.1/model.tflite` — register-allocation eviction policy
+- `regalloc-evict-v1.1/` (specs only; the model itself is the release's `model.zip`, compiled into a custom LLVM) — register-allocation eviction policy
   ([release](https://github.com/google/ml-compiler-opt/releases/tag/regalloc-evict-v1.1))
 
 License: Apache-2.0 (same as google/ml-compiler-opt), Copyright Google LLC.

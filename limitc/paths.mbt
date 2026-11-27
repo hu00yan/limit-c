@@ -7,7 +7,7 @@
 //   4. the source tree the binary was built in (dev builds)
 
 ///|
-pub let version : String = "0.3.0"
+pub let version : String = "0.1.0"
 
 ///|
 extern "C" fn lc_self_exe() -> Bytes = "lc_self_exe"

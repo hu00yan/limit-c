@@ -5,19 +5,19 @@
 # (ld64, -syslibroot $(xcrun --show-sdk-path)) and an arm64 build against llvm@19.
 class Limitc < Formula
   desc "Optimizing C compiler: MoonBit frontend on LLVM 19, PGO/BOLT/sanitizers"
-  homepage "https://github.com/limit-c/limitc"
-  version "0.3.0"
+  homepage "https://github.com/hu00yan/limit-c"
+  version "0.1.0"
   license "Apache-2.0"
 
   depends_on :linux
   depends_on arch: :x86_64
 
   # Prebuilt binary, dynamically linked against llvm@19's libLLVM.
-  url "https://github.com/limit-c/limitc/releases/download/v0.3.0/limitc-0.3.0-linux-x86_64.tar.gz"
+  url "https://github.com/hu00yan/limit-c/releases/download/v0.1.0/limitc-0.1.0-linux-x86_64.tar.gz"
   sha256 "REPLACE_WITH_RELEASE_SHA256"
 
   head do
-    url "https://github.com/limit-c/limitc.git", branch: "main"
+    url "https://github.com/hu00yan/limit-c.git", branch: "main"
   end
 
   depends_on "llvm@19" # libLLVM.so.19.1, compiler-rt, llvm-symbolizer, llvm-bolt

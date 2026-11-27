@@ -12,7 +12,7 @@ is vendored.
 | limitc additions (cfront, llvm, profile, superopt, mlgo, stoke, vlayout, limitc, tests, benches, scripts, docs) | repository root | Apache-2.0 ([LICENSE](LICENSE)) | 2026 Tenghu Zhang |
 | chibicc: test suite and original headers (used by `tests/run_chibicc.sh`); `cfront` follows chibicc's architecture | `chibicc/` | MIT ([chibicc/LICENSE](chibicc/LICENSE)) | 2019 Rui Ueyama, https://github.com/rui314/chibicc |
 | ANTLR C grammar | `parser/c.g4` | BSD (header of the file) | 2013 Sam Harwell |
-| MLGO policy models `inlining-Oz-v1.2`, `regalloc-evict-v1.1` (model.tflite + specs) | `third_party/mlgo/` | Apache-2.0 | Google LLC, https://github.com/google/ml-compiler-opt (release assets) |
+| MLGO policy model `inlining-Oz-v1.2` (TFLite, base64 in `model.tflite.b64`) and the specs of `regalloc-evict-v1.1` | `third_party/mlgo/` | Apache-2.0 | Google LLC, https://github.com/google/ml-compiler-opt (release assets) |
 
 The TFLite flatbuffer layout is read by hand-written MoonBit code
 (`mlgo/tflite.mbt`); no TensorFlow/TFLite schema or source file is copied.
