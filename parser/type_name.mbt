@@ -1383,9 +1383,15 @@ test "Enum Type Parsing Test" {
   guard ty.dataKind is Enum(name, variants) else { fail("Expected Enum type") }
   inspect(name, content="Color")
   inspect(variants.length(), content="3")
-  inspect(variants[0], content="(\"Red\", 0)")
-  inspect(variants[1], content="(\"Green\", 1)")
-  inspect(variants[2], content="(\"Blue\", 2)")
+  inspect(variants[0], content=(
+    #|(Red, 0)
+  ))
+  inspect(variants[1], content=(
+    #|(Green, 1)
+  ))
+  inspect(variants[2], content=(
+    #|(Blue, 2)
+  ))
   assert_true(ctx.is_enum_member("Red"))
   assert_true(ctx.is_enum_member("Green"))
   assert_true(ctx.is_enum_member("Blue"))
@@ -1397,9 +1403,15 @@ test "Enum Type Parsing Test" {
   guard ty.dataKind is Enum(name, variants) else { fail("Expected Enum type") }
   inspect(name, content="")
   inspect(variants.length(), content="3")
-  inspect(variants[0], content="(\"A\", 0)")
-  inspect(variants[1], content="(\"B\", 1)")
-  inspect(variants[2], content="(\"C\", 2)")
+  inspect(variants[0], content=(
+    #|(A, 0)
+  ))
+  inspect(variants[1], content=(
+    #|(B, 1)
+  ))
+  inspect(variants[2], content=(
+    #|(C, 2)
+  ))
   assert_true(ctx.is_enum_member("A"))
   assert_true(ctx.is_enum_member("B"))
   assert_true(ctx.is_enum_member("C"))
@@ -1411,10 +1423,16 @@ test "Enum Type Parsing Test" {
   guard ty.dataKind is Enum(name, variants) else { fail("Expected Enum type") }
   inspect(name, content="Status")
   inspect(variants.length(), content="3")
-  inspect(variants[0], content="(\"OK\", 0)")
-  inspect(variants[1], content="(\"ERROR\", -1)")
+  inspect(variants[0], content=(
+    #|(OK, 0)
+  ))
+  inspect(variants[1], content=(
+    #|(ERROR, -1)
+  ))
   // PENDING should be ERROR + 1 = -1 + 1 = 0
-  inspect(variants[2], content="(\"PENDING\", 0)")
+  inspect(variants[2], content=(
+    #|(PENDING, 0)
+  ))
   assert_true(ctx.is_enum_member("OK"))
   assert_true(ctx.is_enum_member("ERROR"))
   assert_true(ctx.is_enum_member("PENDING"))
@@ -1426,10 +1444,18 @@ test "Enum Type Parsing Test" {
   guard ty.dataKind is Enum(name, variants) else { fail("Expected Enum type") }
   inspect(name, content="Values")
   inspect(variants.length(), content="4")
-  inspect(variants[0], content="(\"X\", 10)")
-  inspect(variants[1], content="(\"Y\", 11)")
-  inspect(variants[2], content="(\"Z\", 20)")
-  inspect(variants[3], content="(\"W\", 21)")
+  inspect(variants[0], content=(
+    #|(X, 10)
+  ))
+  inspect(variants[1], content=(
+    #|(Y, 11)
+  ))
+  inspect(variants[2], content=(
+    #|(Z, 20)
+  ))
+  inspect(variants[3], content=(
+    #|(W, 21)
+  ))
 
   // Parse `enum Direction` - forward declaration without body
   let rest = next_check_point(rest)
@@ -1450,11 +1476,21 @@ test "Enum Type Parsing Test" {
   guard ty.dataKind is Enum(name, variants) else { fail("Expected Enum type") }
   inspect(name, content="")
   inspect(variants.length(), content="5")
-  inspect(variants[0], content="(\"First\", 1)")
-  inspect(variants[1], content="(\"Second\", 2)")
-  inspect(variants[2], content="(\"Third\", 3)")
-  inspect(variants[3], content="(\"Fourth\", 100)")
-  inspect(variants[4], content="(\"Fifth\", 101)")
+  inspect(variants[0], content=(
+    #|(First, 1)
+  ))
+  inspect(variants[1], content=(
+    #|(Second, 2)
+  ))
+  inspect(variants[2], content=(
+    #|(Third, 3)
+  ))
+  inspect(variants[3], content=(
+    #|(Fourth, 100)
+  ))
+  inspect(variants[4], content=(
+    #|(Fifth, 101)
+  ))
 
   // rest must be `[EOF]`
   let rest = next_check_point(rest)
