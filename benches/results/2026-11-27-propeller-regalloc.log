@@ -1,0 +1,42 @@
+== start Fri Nov 27 20:30:05 CST 2026 load: 2.49 4.28 5.67
+propeller-train lua: 37.32 s, max RSS 299916 KB
+lua_plain suite: 1
+lua_cust suite: 1
+lua_ra suite: 1
+lua_pgo suite: 1
+lua_pgo_ra suite: 1
+lua_pgo_bolt suite: 1
+lua_pgo_prop suite: 1
+lua: custom LLVM default advisor == system LLVM (identical binary)
+lua: regalloc model changed code
+== lua (MIN of 9 interleaved, ms)  load: 1.47 3.13 5.03
+variant         fib btrees  nbody spectr string   TOTAL
+plain           107   1596    449    316    163    2631
+cust            107   1645    449    314    164    2679
+ra              108   1627    430    298    160    2623
+pgo             104   1456    449    322    140    2471
+pgo_ra          104   1490    427    310    142    2473
+pgo_bolt        105   1457    448    300    142    2452
+pgo_prop        105   1464    436    311    141    2457
+propeller-train sqlite: 51.53 s, max RSS 781196 KB
+st_plain Verification Hash: 826556 2ef302098d252181c4cb98b84a8a332a8e98506910393697
+st_cust Verification Hash: 826556 2ef302098d252181c4cb98b84a8a332a8e98506910393697
+st_ra Verification Hash: 826556 2ef302098d252181c4cb98b84a8a332a8e98506910393697
+st_pgo Verification Hash: 826556 2ef302098d252181c4cb98b84a8a332a8e98506910393697
+st_pgo_ra Verification Hash: 826556 2ef302098d252181c4cb98b84a8a332a8e98506910393697
+st_pgo_bolt Verification Hash: 826556 2ef302098d252181c4cb98b84a8a332a8e98506910393697
+st_pgo_prop Verification Hash: 826556 2ef302098d252181c4cb98b84a8a332a8e98506910393697
+== sqlite --size 60 --memdb (MIN of 7 interleaved, ms)  load: 3.37 3.09 4.29
+plain           986 ms
+cust            972 ms
+ra              990 ms
+pgo             859 ms
+pgo_ra          875 ms
+pgo_bolt        834 ms
+pgo_prop        826 ms
+== kphp micro (MIN of 7)  load: 2.31 2.87 4.15
+kphp: regalloc model changed code
+plain crc32=502ms crc64=663ms md5=560ms checksum d567c9c8 848f43fdd132662b 37165
+cust crc32=494ms crc64=663ms md5=561ms checksum d567c9c8 848f43fdd132662b 37165
+ra crc32=491ms crc64=651ms md5=558ms checksum d567c9c8 848f43fdd132662b 37165
+== end Fri Nov 27 20:40:22 CST 2026 load: 1.67 2.63 4.02

@@ -1,0 +1,13 @@
+import {
+  "Kaida-Amethyst/mbtcc/llvm",
+}
+
+pkgtype(kind: "executable")
+
+options(
+  link: {
+    "native": {
+      "cc-link-flags": "-L/usr/lib/llvm-19/lib -lLLVM-19 -lstdc++ -Wl,-rpath,/usr/lib/llvm-19/lib",
+    },
+  },
+)

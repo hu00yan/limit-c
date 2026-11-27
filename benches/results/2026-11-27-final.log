@@ -1,0 +1,54 @@
+== start Fri Nov 27 18:54:17 CST 2026 load: 0.88 0.98 0.99 nproc=8
+== lua (MIN of 7, interleaved rounds, ms)
+variant             fib btrees  nbody spectr string   TOTAL
+gcc                  95   1548    600    329    154    2726
+clang               108   1512    477    332    143    2572
+limitc              105   1528    419    304    155    2511
+gcc_pgo              93   1529    476    278    145    2521
+clang_pgo           101   1581    546    327    132    2687
+limitc_pgo          102   1400    417    318    134    2371
+gcc_pgo_bolt         94   1465    470    275    143    2447
+clang_pgo_bolt      102   1562    549    336    131    2680
+limitc_pgo_bolt     102   1429    444    293    132    2400
+limitc_super        108   1562    425    292    150    2537
+limitc_super_pgo_bolt    101   1424    437    301    135    2398
+== sqlite speedtest1 --size 60 --memdb (MIN of 5, interleaved, ms)  load: 1.12 1.08 1.03
+gcc                   951 ms
+clang                 914 ms
+limitc                955 ms
+gcc_pgo               953 ms
+clang_pgo             836 ms
+limitc_pgo            809 ms
+limitc_pgo_bolt       805 ms
+limitc_super          951 ms
+limitc_super_pgo_bolt    799 ms
+== kphp micro (crc32/crc64/md5 from kphp-kdb common/, -O3 -march=native, MIN of 5)  load: 1.30 1.14 1.05
+gcc crc32=428ms crc64=648ms md5=598ms checksum d567c9c8 848f43fdd132662b 37165
+clang crc32=481ms crc64=643ms md5=545ms checksum d567c9c8 848f43fdd132662b 37165
+limitc crc32=481ms crc64=642ms md5=544ms checksum d567c9c8 848f43fdd132662b 37165
+== Bench A (env-step, 1e6 agents)  load: 1.26 1.15 1.06
+limit: packed-float SIMD instrs: 4
+default: packed-float SIMD instrs: 4
+n=1000000 iters=50 warmup=5
+correctness: default_max_abs_err=0 limit_max_abs_err=0
+aos_gcc            median_ms=0.3933 min_ms=0.3502
+limitc_default     median_ms=0.3862 min_ms=0.3417
+limitc_limit       median_ms=0.2586 min_ms=0.2532
+speedup  aos/default=1.019x  aos/limit=1.521x
+== matmul N=1024 (MIN of 3, ms)  load: 1.26 1.15 1.06
+gcc 497 ms out=157517536.716
+clang 3948 ms out=157517536.716
+limitc 3831 ms out=157517536.716
+limitc_polly 179 ms out=157517536.716
+limitc_super 188 ms out=157517536.716
+== restricted-mode layout (benches/restricted)  load: 1.27 1.16 1.07
+gcc                   144.3 ms  energy=695984.041
+clang                 348.6 ms  energy=695984.041
+limitc_plain          300.1 ms  energy=695984.041
+limitc_restricted      75.5 ms  energy=695984.041
+== compile time: kphp-kdb all files -O2 -c (sum over files all three compile)
+files=320 limitc_ok=273 gcc_ok=267 clang_ok=267
+gcc compiles but limitc fails: 0; limitc compiles but gcc fails: 6
+all-three-ok files=267  total ms: limitc=55150 gcc=472083 clang=44471  (limitc/gcc=0.12x limitc/clang=1.24x)
+per-file CSV: /tmp/limitc-kall/times.csv
+== end Fri Nov 27 19:09:28 CST 2026 load: 1.13 1.15 1.08

@@ -1,0 +1,16 @@
+# Limit-C profile used by Benchmark A.
+[profile]
+name = "limit"
+
+[rules]
+no-pointer-aliasing = "error"   # implicit restrict on every pointer parameter
+soa = "error"                   # forced AoS -> SoA for the structs below
+arena-only = "warn"             # flag malloc/free
+const-globals = "warn"          # never-written globals become constants
+
+[soa]
+structs = ["Agent"]
+abi = "params"                  # explicit opt-in: env_step's Agent* parameters become field arrays (C ABI change)
+
+[opt]
+level = 3

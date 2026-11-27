@@ -1,0 +1,12 @@
+import {
+  "moonbitlang/core/encoding/utf8",
+}
+
+options(
+  "native-stub": [ "llvm_stub.c", "llvm_pb.cpp" ],
+  link: {
+    "native": {
+      "stub-cc-flags": "-I/usr/lib/llvm-19/include -O2 -D_GNU_SOURCE -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -fno-exceptions",
+    },
+  },
+)

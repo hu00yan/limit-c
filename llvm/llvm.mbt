@@ -1,0 +1,411 @@
+// MoonBit bindings to libLLVM (LLVM-C API) through native FFI.
+// The C stub in llvm_stub.c only marshals strings and out-params.
+
+///|
+#external
+pub type Context
+
+///|
+#external
+pub type Module
+
+///|
+#external
+pub type TargetMachine
+
+///|
+fn cstr(s : String) -> Bytes {
+  let b = @utf8.encode(s)
+  b + Bytes::make(1, b'\x00')
+}
+
+///|
+extern "C" fn lc_last_error() -> Bytes = "lc_last_error"
+
+///|
+extern "C" fn lc_init() = "lc_init"
+
+///|
+extern "C" fn lc_context_create() -> Context = "lc_context_create"
+
+///|
+extern "C" fn lc_is_null_m(p : Module) -> Int32 = "lc_is_null"
+
+///|
+extern "C" fn lc_is_null_tm(p : TargetMachine) -> Int32 = "lc_is_null"
+
+///|
+#borrow(text, name)
+extern "C" fn lc_parse_ir(
+  ctx : Context,
+  text : Bytes,
+  len : Int32,
+  name : Bytes,
+) -> Module = "lc_parse_ir"
+
+///|
+#borrow(path)
+extern "C" fn lc_parse_file(ctx : Context, path : Bytes) -> Module = "lc_parse_file"
+
+///|
+extern "C" fn lc_link(dst : Module, src : Module) -> Int32 = "lc_link"
+
+///|
+extern "C" fn lc_verify(m : Module) -> Int32 = "lc_verify"
+
+///|
+#borrow(cpu, features)
+extern "C" fn lc_target_machine(
+  cpu : Bytes,
+  features : Bytes,
+  opt : Int32,
+  pic : Int32,
+) -> TargetMachine = "lc_target_machine"
+
+///|
+extern "C" fn lc_set_target(m : Module, tm : TargetMachine) = "lc_set_target"
+
+///|
+#borrow(pipeline)
+extern "C" fn lc_run_passes(
+  m : Module,
+  pipeline : Bytes,
+  tm : TargetMachine,
+) -> Int32 = "lc_run_passes"
+
+///|
+#borrow(path)
+extern "C" fn lc_emit(
+  tm : TargetMachine,
+  m : Module,
+  path : Bytes,
+  kind : Int32,
+) -> Int32 = "lc_emit"
+
+///|
+#borrow(path)
+extern "C" fn lc_write_ir(m : Module, path : Bytes) -> Int32 = "lc_write_ir"
+
+///|
+#borrow(path)
+extern "C" fn lc_write_bc(m : Module, path : Bytes) -> Int32 = "lc_write_bc"
+
+///|
+#borrow(cmd)
+extern "C" fn lc_system(cmd : Bytes) -> Int32 = "lc_system"
+
+///|
+extern "C" fn lc_now_ns() -> Int64 = "lc_now_ns"
+
+///|
+#derive(Debug)
+pub(all) suberror LLVMError {
+  LLVMError(String)
+}
+
+///|
+fn last_error() -> String {
+  @utf8.decode_lossy(lc_last_error())
+}
+
+///|
+let initialized : Ref[Bool] = { val: false, }
+
+///|
+pub fn initialize() -> Unit {
+  if !initialized.val {
+    lc_init()
+    initialized.val = true
+  }
+}
+
+///|
+pub fn Context::new() -> Context {
+  initialize()
+  lc_context_create()
+}
+
+///|
+/// Parse textual LLVM IR produced by the MoonBit C frontend.
+pub fn Context::parse_ir(
+  self : Context,
+  text : String,
+  name : String,
+) -> Module raise LLVMError {
+  let b = @utf8.encode(text)
+  let m = lc_parse_ir(self, b, b.length(), cstr(name))
+  if lc_is_null_m(m) != 0 {
+    raise LLVMError("parse IR \{name}: \{last_error()}")
+  }
+  m
+}
+
+///|
+/// Parse a .bc or .ll file (e.g. clang++ -emit-llvm output for C++ units).
+pub fn Context::parse_file(
+  self : Context,
+  path : String,
+) -> Module raise LLVMError {
+  let m = lc_parse_file(self, cstr(path))
+  if lc_is_null_m(m) != 0 {
+    raise LLVMError("parse \{path}: \{last_error()}")
+  }
+  m
+}
+
+///|
+/// Link `src` into `self`; `src` is consumed.
+pub fn Module::link(self : Module, src : Module) -> Unit raise LLVMError {
+  if lc_link(self, src) != 0 {
+    raise LLVMError("link modules failed")
+  }
+}
+
+///|
+pub fn Module::verify(self : Module) -> Unit raise LLVMError {
+  if lc_verify(self) != 0 {
+    raise LLVMError("verify: \{last_error()}")
+  }
+}
+
+///|
+pub fn TargetMachine::host(
+  opt~ : Int32 = 2,
+  cpu~ : String = "native",
+  features~ : String = "native",
+  pic~ : Bool = true,
+) -> TargetMachine raise LLVMError {
+  initialize()
+  let tm = lc_target_machine(
+    cstr(cpu),
+    cstr(features),
+    opt,
+    if pic {
+      1
+    } else {
+      0
+    },
+  )
+  if lc_is_null_tm(tm) != 0 {
+    raise LLVMError("target machine: \{last_error()}")
+  }
+  tm
+}
+
+///|
+pub fn Module::set_target(self : Module, tm : TargetMachine) -> Unit {
+  lc_set_target(self, tm)
+}
+
+///|
+/// Run a new-pass-manager pipeline, e.g. "default<O2>" or "function(sroa,instcombine)".
+pub fn Module::run_passes(
+  self : Module,
+  pipeline : String,
+  tm : TargetMachine,
+) -> Unit raise LLVMError {
+  if lc_run_passes(self, cstr(pipeline), tm) != 0 {
+    raise LLVMError("passes \{pipeline}: \{last_error()}")
+  }
+}
+
+///|
+pub fn Module::emit_object(
+  self : Module,
+  tm : TargetMachine,
+  path : String,
+) -> Unit raise LLVMError {
+  if lc_emit(tm, self, cstr(path), 0) != 0 {
+    raise LLVMError("emit \{path}: \{last_error()}")
+  }
+}
+
+///|
+pub fn Module::emit_asm(
+  self : Module,
+  tm : TargetMachine,
+  path : String,
+) -> Unit raise LLVMError {
+  if lc_emit(tm, self, cstr(path), 1) != 0 {
+    raise LLVMError("emit \{path}: \{last_error()}")
+  }
+}
+
+///|
+pub fn Module::write_ir(self : Module, path : String) -> Unit raise LLVMError {
+  if lc_write_ir(self, cstr(path)) != 0 {
+    raise LLVMError("write \{path}: \{last_error()}")
+  }
+}
+
+///|
+pub fn Module::write_bitcode(
+  self : Module,
+  path : String,
+) -> Unit raise LLVMError {
+  if lc_write_bc(self, cstr(path)) != 0 {
+    raise LLVMError("write \{path}")
+  }
+}
+
+///|
+/// Run an external program (linker, clang++ as C++ frontend). Returns exit code.
+pub fn system(cmd : String) -> Int32 {
+  lc_system(cstr(cmd))
+}
+
+///|
+pub fn now_ns() -> Int64 {
+  lc_now_ns()
+}
+
+///|
+pub impl Show for LLVMError with fn output(self, logger) {
+  match self {
+    LLVMError(s) => logger.write_string(s)
+  }
+}
+
+///|
+extern "C" fn lc_print_module(m : Module) -> Int32 = "lc_print_module"
+
+///|
+#borrow(out)
+extern "C" fn lc_text_copy(out : Bytes, len : Int32) = "lc_text_copy"
+
+///|
+#borrow(keep)
+extern "C" fn lc_internalize(m : Module, keep : Bytes) -> Int32 = "lc_internalize"
+
+///|
+/// Textual IR of the module (for MoonBit-side IR passes).
+pub fn Module::to_text(self : Module) -> String {
+  let n = lc_print_module(self)
+  let b = Bytes::make(n, b'\x00')
+  lc_text_copy(b, n)
+  let sb = StringBuilder()
+  for x in b {
+    sb.write_char(Int32::unsafe_to_char(x.to_int()))
+  }
+  sb.to_string()
+}
+
+///|
+/// Closed-world assumption: give every defined symbol not in `keep`
+/// internal linkage. Returns the number of symbols internalized.
+pub fn Module::internalize(self : Module, keep : Array[String]) -> Int32 {
+  lc_internalize(self, cstr("," + keep.join(",") + ","))
+}
+
+///|
+#borrow(m, key, value)
+extern "C" fn lc_fn_attr_all(m : Module, key : Bytes, value : Bytes) -> Int32 = "lc_fn_attr_all"
+
+///|
+#borrow(m, key)
+extern "C" fn lc_fn_attr_remove_all(m : Module, key : Bytes) = "lc_fn_attr_remove_all"
+
+///|
+#borrow(joined)
+extern "C" fn lc_cl_options(joined : Bytes) = "lc_cl_options"
+
+///|
+/// Add an enum attribute (value = "") or a string attribute to every defined function.
+pub fn Module::add_fn_attr(
+  self : Module,
+  key : String,
+  value~ : String = "",
+) -> Int32 {
+  lc_fn_attr_all(self, cstr(key), cstr(value))
+}
+
+///|
+pub fn Module::remove_fn_attr(self : Module, key : String) -> Unit {
+  lc_fn_attr_remove_all(self, cstr(key))
+}
+
+///|
+#borrow(inputs, out)
+extern "C" fn lc_profdata_merge(inputs : Bytes, out : Bytes) -> Int32 = "lc_profdata_merge"
+
+///|
+/// Merge instrumentation profiles (.profraw/.profdata) into an indexed
+/// .profdata in process (what `llvm-profdata merge` does).
+pub fn profdata_merge(
+  inputs : Array[String],
+  out : String,
+) -> Unit raise LLVMError {
+  if lc_profdata_merge(cstr(inputs.join("\n")), cstr(out)) != 0 {
+    raise LLVMError("profile merge: " + last_error())
+  }
+}
+
+///|
+extern "C" fn lc_llvm_libdir() -> Bytes = "lc_llvm_libdir"
+
+///|
+/// Directory containing the loaded libLLVM shared library ("" if unknown).
+pub fn llvm_libdir() -> String {
+  @utf8.decode_lossy(lc_llvm_libdir())
+}
+
+///|
+/// Set LLVM command-line options (once per process), e.g. "-pgo-test-profile-file=x".
+pub fn set_cl_options(opts : Array[String]) -> Unit {
+  if opts.length() > 0 {
+    lc_cl_options(cstr(opts.join("\n")))
+  }
+}
+
+///|
+#borrow(m, pipeline, tm, prof)
+extern "C" fn lc_run_passes_ex(
+  m : Module,
+  pipeline : Bytes,
+  tm : TargetMachine,
+  pgo : Int32,
+  prof : Bytes,
+  flags : Int32,
+) -> Int32 = "lc_run_passes_ex"
+
+///|
+/// PassBuilder with PGO options (pgo: 0 none, 1 instr-gen, 2 instr-use,
+/// 3 sample-use) and optional Polly registration (flags & 1).
+pub fn Module::run_passes_ex(
+  self : Module,
+  pipeline : String,
+  tm : TargetMachine,
+  pgo~ : Int32 = 0,
+  prof~ : String = "",
+  polly~ : Bool = false,
+) -> Unit raise LLVMError {
+  let flags = if polly { 1 } else { 0 }
+  if lc_run_passes_ex(self, cstr(pipeline), tm, pgo, cstr(prof), flags) != 0 {
+    raise LLVMError("passes '\{pipeline}': \{last_error()}")
+  }
+}
+
+///|
+#borrow(path)
+extern "C" fn lc_tm_bbsections(
+  tm : TargetMachine,
+  addrmap : Int32,
+  mode : Int32,
+  path : Bytes,
+) -> Int32 = "lc_tm_bbsections"
+
+///|
+/// Propeller codegen options. `sections`: "" (none), "all", or a cluster
+/// profile path (basic-block sections list). `addr_map` emits
+/// SHT_LLVM_BB_ADDR_MAP for profile conversion.
+pub fn TargetMachine::set_bb_sections(
+  self : TargetMachine,
+  addr_map~ : Bool,
+  sections~ : String,
+) -> Unit raise LLVMError {
+  let mode = if sections == "" { 0 } else if sections == "all" { 1 } else { 2 }
+  if lc_tm_bbsections(self, if addr_map { 1 } else { 0 }, mode, cstr(sections)) !=
+    0 {
+    raise LLVMError("basic block sections: \{last_error()}")
+  }
+}

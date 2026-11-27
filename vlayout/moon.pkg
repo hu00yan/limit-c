@@ -1,0 +1,2 @@
+// Formally verified layout kernel (moon prove; Why3 + z3).
+proof_enabled = true

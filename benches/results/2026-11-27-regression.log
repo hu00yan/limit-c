@@ -1,0 +1,64 @@
+== start Fri Nov 27 19:17:16 CST 2026 load: 0.03 0.40 0.75
+== moon test
+Warning: `is-main: true` is deprecated; use `pkgtype(kind: "executable")` instead.
+Warning: `is-main: true` is deprecated; use `pkgtype(kind: "executable")` instead.
+Total tests: 182, passed: 182, failed: 0.
+rc=0
+== ctest
+ctest (diff vs gcc): pass=107 fail=0
+rc=0
+== chibicc
+tests/run_chibicc.sh: line 10: 657423 Segmentation fault      ( cd "$root/chibicc" && timeout 30 "$out/$n" ) >> "$out/$n.log" 2>&1
+chibicc tests: pass=27 fail=14
+failed: alignof alloca asm atomic float function initializer line literal macro pointer pragma-once string variable
+rc=0
+== san
+PASS clean_memory
+PASS clean_undefined
+sanitizers: pass=14 fail=0
+rc=0
+== pgo
+pgo: PASS
+rc=0
+== autofdo
+[limitc] perf2prof: 50 samples, 18 addresses -> app.prof
+autofdo periodic: PASS (4 profile lines)
+rc=0
+== bolt
+bolt: PASS
+rc=0
+== opt
+superopt: PASS (rewrites=5)
+mlgo+closed-world: PASS (mlgo: 4 call sites, inline=4 no=0)
+rc=0
+== kphp
+zstrdup = kphp-kdb, used delta = 3616
+sum = 2500
+KPHP SMOKE: identical output (limitc vs gcc)
+rc=0
+== mixed
+[limitc] system link: 22.930721 ms
+sorted front=2 back=9 sq(3)=9
+sum=27 sq=144
+rc=0
+== restricted
+/workspace/limit-c-mbtcc/tests/restricted/bad.c:6: error: [restricted/no-alias] 'v' reaches two pointer parameters of restricted function 'add' (its parameters are declared non-aliasing; #pragma limitc restricted at /workspace/limit-c-mbtcc/tests/restricted/bad.c:3)
+/workspace/limit-c-mbtcc/tests/restricted/bad.c:7: error: [restricted/no-type-punning] pointer cast from 'float *' to 'int *' in restricted function 'punning' (#pragma limitc restricted at /workspace/limit-c-mbtcc/tests/restricted/bad.c:3)
+restricted: PASS
+rc=0
+== fieldsplit
+fieldsplit: PASS
+rc=0
+== fieldsplit(release)
+fieldsplit: PASS
+rc=0
+== restricted(release)
+/workspace/limit-c-mbtcc/tests/restricted/bad.c:6: error: [restricted/no-alias] 'v' reaches two pointer parameters of restricted function 'add' (its parameters are declared non-aliasing; #pragma limitc restricted at /workspace/limit-c-mbtcc/tests/restricted/bad.c:3)
+/workspace/limit-c-mbtcc/tests/restricted/bad.c:7: error: [restricted/no-type-punning] pointer cast from 'float *' to 'int *' in restricted function 'punning' (#pragma limitc restricted at /workspace/limit-c-mbtcc/tests/restricted/bad.c:3)
+restricted: PASS
+rc=0
+== end Fri Nov 27 19:17:44 CST 2026
+== (runner was killed during fieldsplit; remaining steps re-run by hand 19:31 CST = 03:31 PST)
+fieldsplit: PASS
+fieldsplit(release): PASS
+restricted(release): PASS

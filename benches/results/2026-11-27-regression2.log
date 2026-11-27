@@ -1,0 +1,45 @@
+== start Fri Nov 27 20:43:04 CST 2026 load: 0.73 1.78 3.47
+== moon test
+───╯
+Total tests: 185, passed: 185, failed: 0.
+rc=0
+== moon prove vlayout
+  1 of 1 packages proved
+  3 goals proved
+rc=0
+== ctest
+ctest (diff vs gcc): pass=107 fail=0
+rc=0
+== san
+PASS clean_undefined
+sanitizers: pass=14 fail=0
+rc=0
+== pgo
+pgo: PASS
+rc=0
+== bolt
+bolt: PASS
+rc=0
+== opt
+superopt: PASS (rewrites=5)
+mlgo+closed-world: PASS (mlgo: 4 call sites, inline=4 no=0)
+rc=0
+== kphp
+sum = 2500
+KPHP SMOKE: identical output (limitc vs gcc)
+rc=0
+== mixed
+sorted front=2 back=9 sq(3)=9
+sum=27 sq=144
+rc=0
+== restricted
+/workspace/limit-c-mbtcc/tests/restricted/bad.c:7: error: [restricted/no-type-punning] pointer cast from 'float *' to 'int *' in restricted function 'punning' (#pragma limitc restricted at /workspace/limit-c-mbtcc/tests/restricted/bad.c:3)
+restricted: PASS
+rc=0
+== fieldsplit
+fieldsplit: PASS
+rc=0
+== propeller
+propeller: PASS
+rc=0
+== end Fri Nov 27 20:43:29 CST 2026
