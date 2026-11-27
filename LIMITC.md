@@ -422,6 +422,17 @@ Other measurements (earlier, same box):
 - Synthesis superoptimizer: 5 rewrites on `tests/opt/superopt_cases.c`;
   on Lua 0 rewrites — LLVM's O3 already covers them.
 
+Three tiers (ratio = other compiler's time / limitc's time, >1 means
+limitc is faster; geometric means over the final sweep):
+
+| tier | vs gcc -O3 / best gcc | vs clang -O3 / best clang |
+|---|---|---|
+| default, `-O3`, no profile (Lua, sqlite, crc32, crc64, md5) | 1.01× (range 0.89–1.10) | 1.00× (0.96–1.02) |
+| ... the same including naive matmul (no Polly) | 0.72× (gcc 7.7× faster on matmul) | 1.00× |
+| special optimisations, best limitc vs best gcc/clang variant incl. their PGO/PGO+BOLT (Lua, sqlite) | 1.11× (1.03–1.19) | 1.07× (1.04–1.08) |
+| ... with Polly matmul and field split | 1.79× (1.03–3.0) | 3.0× (1.04–22) |
+| restricted mode / Limit-C layout (restricted bench, Bench A) | 1.70× (1.52–1.91) | 4.6× (restricted bench) |
+
 Summary: limitc does **not** beat every compiler on every program. With a
 profile it is the fastest on both Lua and sqlite; with layout information
 (restricted mode, `limit.toml`, field split) it wins clearly; with Polly it
