@@ -7,7 +7,7 @@
 set -eu
 REPO=${LIMITC_REPO:-hu00yan/limit-c}; VER=${LIMITC_VERSION:-0.1.0}; PREFIX=${PREFIX:-$HOME/.local}
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
-base="https://github.com/$REPO/releases/download/v$VER"; f="limitc-$VER-linux-x86_64.tar.gz"
+base="${LIMITC_BASE_URL:-https://github.com/$REPO/releases/download/v$VER}"; f="limitc-$VER-linux-x86_64.tar.gz"
 curl -fsSL "$base/$f" -o "$t/$f"
 curl -fsSL "$base/SHA256SUMS" -o "$t/SHA256SUMS"
 (cd "$t" && grep " $f\$" SHA256SUMS | sha256sum -c -)
