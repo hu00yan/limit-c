@@ -35,4 +35,7 @@ bolt_manual $O/lua_gcc_pgo_relocs $O/lua_gcc_pgo_bolt
 clang $F -flto -fprofile-instr-use=$O/clang.profdata $SRC -o $O/lua_clang_pgo_relocs -lm -ldl -Wl,--emit-relocs
 bolt_manual $O/lua_clang_pgo_relocs $O/lua_clang_pgo_bolt
 $L $F -fprofile-use=$O/lcprof $SRC -o $O/lua_limitc_pgo_bolt -ldl --bolt-train="cd $TESTS && {} -e_U=true all.lua"
+# -Osuper (no profile) and -Osuper with the PGO profile + BOLT
+$L $F -Osuper $SRC -o $O/lua_limitc_super -ldl
+$L $F -Osuper -fprofile-use=$O/lcprof $SRC -o $O/lua_limitc_super_pgo_bolt -ldl --bolt-train="cd $TESTS && {} -e_U=true all.lua"
 ls -la $O | grep lua_

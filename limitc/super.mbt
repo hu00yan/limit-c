@@ -48,6 +48,15 @@ fn Driver::apply_super(d : Driver) -> Unit {
       d.x.prof_use = "default.profdata"
     }
   }
+  if d.x.prof_use != "" {
+    // Instrumented profiles are keyed by function name + CFG hash of the
+    // pre-inlining IR; internalising (local names get a file prefix) or the
+    // MLGO pre-simplification would make every record mismatch. The
+    // measured counts drive inlining instead.
+    d.mlgo = false
+    d.closed_world = false
+    notes.push("instrumented PGO: MLGO and closed-world off (profile is keyed on the uninternalised IR)")
+  }
   if d.x.prof_use != "" || d.x.sample_use != "" {
     d.x.split_machine_fns = true
     notes.push("PGO (\{d.x.prof_use}\{d.x.sample_use}) + machine-function splitting")

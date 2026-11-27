@@ -56,6 +56,7 @@ Limit-C adds these flags:
 - `--superopt`
 - `--stoke`
 - `--closed-world`
+- `-Osuper` / `--superopt-all` (see "Super-optimize").
 - `-v`, which prints per-phase timings and optimizer stats.
 
 Toolchain features (all driven by limitc flags, in-process where LLVM allows):
@@ -69,13 +70,82 @@ Toolchain features (all driven by limitc flags, in-process where LLVM allows):
 | profile `opt.pgo-profile = "x.profdata"\|"x.prof"` | now effective (instrumented or sample profile) |
 | `--bolt-train="CMD {}"`, `--bolt-instrument`, `--bolt-profile=F` | post-link BOLT (`llvm-bolt`): instrument, train, optimise (ext-tsp, cdsort, function splitting, ICF). Functions BOLT cannot rewrite (computed goto) are skipped automatically |
 | `-fuse-ld=mold\|lld\|gold\|bfd` | default: the fastest installed (mold > lld > gold > bfd); with BOLT, lld/bfd (BOLT can't parse mold's PLT) |
-| `--polly` / `opt.polly` | Polly (tiling, stripmine vectorizer) — only with the system-libLLVM build, see below |
+| `--polly` / `opt.polly` | Polly (tiling, stripmine vectorizer), in process from the system libLLVM-19 |
 | `--hot-cold-split`, `-fsplit-machine-functions` | LLVM hot/cold IR splitting / MFS (MFS needs a profile) |
-| `opt.field-reorder` | struct fields laid out by alignment (padding minimised; first field fixed; skipped for packed structs and system headers) |
-| `--superopt` | Souper-style: enumerative synthesis (cost ≤ 2, observational-equivalence pruning, constants from examples), proofs via z3 |
+| `opt.field-reorder` | struct fields laid out by alignment (padding minimised; first field fixed; skipped for packed structs and system headers). **Changes struct layout**: only for programs whose structs are not shared with code built by another compiler; `-Osuper` never enables it |
+| `--superopt` | Souper-style: enumerative synthesis (cost ≤ 2, observational-equivalence pruning, constants from examples) over integer expression trees of depth ≤ 4 that may span basic blocks; proofs via z3 |
 | `--stoke`, `-ffp-contract=fast`, `-ffast-math`, `-Ofast`, `opt.stoke-apply` | STOKE search reports; its FMA rewrite is applied only under an explicit contract/fast-math option |
 | `-fno-strict-aliasing` | turns off the clang-compatible TBAA metadata cfront now emits |
-| `--mlgo-regalloc` | NOT available: needs an LLVM built with the TFLite/AOT regalloc advisor; prints that |
+| `--mlgo` | MLGO inliner (official `inlining-Oz-v1.2` model, run by a MoonBit TFLite interpreter). Its "inline" decisions are forced except inside recursive SCCs and beyond a transitive size budget (400 insts per callee, 4000 or 2× per caller) |
+| `--mlgo-regalloc` | NOT available, see "Not done" |
+
+## Super-optimize: `-Osuper`
+
+One switch for every slow or extra-dependency optimisation that keeps the
+program's semantics:
+
+- always: `-O3`, whole-program LTO, the MLGO inliner, Polly, the z3
+  superoptimizer, hot/cold function splitting, and the restricted-mode
+  optimisations wherever restricted code exists;
+- closed-world internalisation when it is safe: an executable link whose
+  inputs are all sources, no C++ (libstdc++ may call user replacements by
+  name), and no `-shared`/`-rdynamic`/export-dynamic;
+- a profile, if one exists: `-fprofile-use` from `./limitc-profile/` or
+  `default.profdata`, a sample profile from `./limitc-profile/perf.prof`,
+  plus machine-function splitting; BOLT if `<out>.fdata` exists (or with
+  `--bolt-train=`);
+- never implicitly: fast-math / FP contraction (STOKE's FMA rewrite needs
+  `-ffast-math` or `-ffp-contract=fast`) and field reordering (layout change).
+
+`-v` prints what was enabled. Example: `limitc -Osuper -v *.c -o app`;
+with a profile: `limitc -fprofile-generate=limitc-profile *.c -o app && ./app
+<training> && limitc -Osuper *.c -o app --bolt-train="./{} <training>"`.
+
+## Restricted mode (restricted C)
+
+Restricted C gives up some C freedoms per file or per function; the
+frontend checks the restrictions (violations are errors) and the code
+generator exploits them. It is selected by
+
+- `#pragma limitc restricted` … `#pragma limitc unrestricted` (file scope;
+  everything defined in between; gcc/clang ignore the pragma), or
+- the profile: `[restricted] files = ["kernels/*.c"]`, `functions = ["step"]`.
+
+| restriction (diagnostic) | what limitc does with it |
+|---|---|
+| no dynamic memory: malloc/free/realloc/…/mmap, `alloca`, VLAs (`restricted/no-dynamic-memory`) | static footprint; enables the layout change below |
+| no pointer aliasing between pointer parameters (`restricted/no-alias`: same object reaching two pointer params of a restricted function, checked at every call in the TU) | pointer params are `noalias` |
+| no type punning: pointer casts between incompatible object types, union member access (`restricted/no-type-punning`) | strict TBAA even under `-fno-strict-aliasing` |
+| no layout tricks: integer-to-pointer casts (`restricted/no-layout-tricks`) | internal arrays of structs become SoA |
+| no inline asm (`restricted/no-inline-asm`) | every access stays analysable |
+
+Layout: a `static` array of structs (nested structs allowed, flattened to
+their scalar leaves) that is only touched by restricted functions, only as
+`a[i].f.g`, is stored as one 64-byte-aligned array per leaf (SoA). Nothing
+outside the TU can see it, so no ABI changes.
+
+**ABI rules at the boundary.** Restricted code links with ordinary C and
+C++:
+- exported functions keep their C signature and calling convention;
+- structs in signatures keep their C layout;
+- SoA is applied only to internal data. Parameter SoA (`[rules] soa`)
+  changes a function's ABI and needs the explicit opt-in `[soa] abi =
+  "params"`;
+- `noalias` is a declared contract. Callers in the same TU are checked;
+  callers in other TUs (C or C++) must honour it, like C's `restrict`.
+
+Tests (`tests/restricted/run_restricted.sh`):
+- a project mixing restricted `physics.c`, plain `app.c` (malloc,
+  byte-level access) and `part.cpp` (std::vector) gives output identical
+  to gcc/g++ in two builds:
+  - entirely with limitc;
+  - only `physics.c` with limitc `-c`, linked with gcc/g++ objects;
+- the IR is checked for SoA on the internal array, `noalias` on restricted
+  exports and none on unrestricted functions, and for profile-selected
+  files/functions;
+- `bad.c` must be rejected with all five diagnostic kinds (8 errors), for
+  example:
+  `bad.c:6: error: [restricted/no-alias] 'v' reaches two pointer parameters of restricted function 'add' (its parameters are declared non-aliasing; #pragma limitc restricted at bad.c:3)`.
 
 ## Profile (`limitc.toml`)
 
@@ -86,10 +156,14 @@ name = "limit"
 no-pointer-aliasing = "error" # pointer params get noalias; the linter flags aliasing calls
 soa = "error"                 # AoS->SoA for [soa].structs; the linter rejects uses it can't transform
 arena-only = "warn"           # flags malloc/calloc/realloc/free
-const-globals = "warn"        # never-written globals become constant
+const-globals = "warn"        # never-written static globals become constant
 closed-world = "error"        # internalize every symbol except main
 [soa]
 structs = ["Agent"]
+abi = "params"                # required for parameter SoA: it changes the ABI
+[restricted]
+files = []                    # globs of files that are entirely restricted C
+functions = []                # individual restricted functions
 [opt]
 level = 3
 pipeline = ""                 # optional custom new-PM pipeline
