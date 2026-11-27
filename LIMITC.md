@@ -469,7 +469,9 @@ cheaper on one machine. With no LBR hardware the only way to profile is
 instrumentation, which BOLT provides. limitc therefore keeps BOLT as the
 `-Osuper` default and supports Propeller as an alternative: `-Osuper` uses
 `./limitc-profile/cc_profile.txt` (+ `ld_profile.txt`) when present, e.g.
-produced by `create_llvm_prof` on an LBR machine. `create_llvm_prof` itself
+produced by `create_llvm_prof` on an LBR machine (the profile must come
+from a `-fbasic-block-address-map` build with the same flags, since it names
+machine basic-block IDs). `create_llvm_prof` itself
 was not built here (it needs LBR samples to be useful; limitc's own
 converter reads the same `perf script` branch records).
 

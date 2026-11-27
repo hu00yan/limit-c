@@ -69,6 +69,36 @@ fn label_refs(line : String) -> Array[String] {
 ///|
 fn parse_fns(lines : Array[String]) -> Array[FnInfo] {
   let out = []
+  // function attribute groups: "attributes #3 = { ... noinline ... }"
+  let groups : Map[String, String] = {}
+  for l in lines {
+    if l.has_prefix("attributes #") {
+      match l.find(" = ") {
+        Some(eq) => groups[l.view(start_offset=11, end_offset=eq).to_string()] = l
+        None => ()
+      }
+    }
+  }
+  fn group_attrs(l : String) -> String {
+    // attribute group references after the ')' of the parameter list
+    let mut acc = ""
+    let mut k = 0
+    while k < l.length() {
+      if l[k] == '#' {
+        let mut e = k + 1
+        while e < l.length() && l[e] >= '0' && l[e] <= '9' {
+          e += 1
+        }
+        if e > k + 1 {
+          acc = acc + groups.get(l.view(start_offset=k, end_offset=e).to_string()).unwrap_or("")
+        }
+        k = e
+      } else {
+        k += 1
+      }
+    }
+    acc
+  }
   let mut i = 0
   while i < lines.length() {
     let l = lines[i]
@@ -85,7 +115,8 @@ fn parse_fns(lines : Array[String]) -> Array[FnInfo] {
         first: i + 1,
         last: j,
         internal: l.contains(" internal ") || l.contains(" private "),
-        noinline: l.contains("noinline") || l.contains("optnone"),
+        noinline: l.contains("noinline") || l.contains("optnone") ||
+          group_attrs(l).contains("noinline") || group_attrs(l).contains("optnone"),
         n_bbs: 1,
         n_insts: 0,
         n_loops: 0,

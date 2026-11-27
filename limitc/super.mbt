@@ -58,7 +58,8 @@ fn Driver::apply_super(d : Driver) -> Unit {
     if @fs.path_exists("limitc-profile/perf.prof") {
       d.x.sample_use = "limitc-profile/perf.prof"
       d.x.debug = true
-    } else if (@fs.is_dir("limitc-profile") catch { _ => false }) {
+    } else if (@fs.is_dir("limitc-profile") catch { _ => false }) &&
+      (@fs.read_dir("limitc-profile") catch { _ => [] }).iter().any(f => f.has_suffix(".profraw") || f.has_suffix(".profdata")) {
       d.x.prof_use = "limitc-profile"
     } else if @fs.path_exists("default.profdata") {
       d.x.prof_use = "default.profdata"
