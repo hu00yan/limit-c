@@ -20,6 +20,7 @@ pub(all) struct Ext {
   mut regalloc_ml : Bool
   mut polly : Bool
   mut fast_math : Bool
+  mut fp_contract : Bool
   mut cl : Array[String]
 }
 
@@ -41,6 +42,7 @@ fn Ext::new() -> Ext {
     regalloc_ml: false,
     polly: false,
     fast_math: false,
+    fp_contract: false,
     cl: [],
   }
 }
@@ -89,11 +91,15 @@ fn Ext::parse(x : Ext, a : String) -> Bool {
   } else if a == "-fsplit-machine-functions" {
     x.split_machine_fns = true
   } else if a == "--mlgo-regalloc" {
-    x.regalloc_ml = true
+    // The regalloc eviction advisor lives inside LLVM's register allocator;
+    // it can only run from an LLVM built with the model (AOT) or TFLite.
+    @cfront.eprint("limitc: --mlgo-regalloc needs an LLVM built with LLVM_HAVE_TFLITE or the AOT model; system libLLVM-19 has neither, ignoring\n")
   } else if a == "--polly" {
     x.polly = true
-  } else if a == "-ffast-math" || a == "-ffp-contract=fast" {
+  } else if a == "-ffast-math" {
     x.fast_math = true
+  } else if a == "-ffp-contract=fast" || a == "-ffp-contract=on" {
+    x.fp_contract = true
   } else if a.has_prefix("-mllvm=") {
     x.cl.push(a.view(start_offset=7).to_string())
   } else {
@@ -157,29 +163,33 @@ fn Ext::cl_options(x : Ext) -> Array[String] {
   if x.split_machine_fns {
     o.push("-split-machine-functions")
   }
-  if x.regalloc_ml {
-    o.push("-regalloc-enable-advisor=release")
+  if x.polly {
+    o.push("-polly")
+    o.push("-polly-vectorizer=stripmine")
   }
   o
 }
 
 ///|
-/// Wrap the optimisation pipeline with instrumentation / profile passes.
+/// PGO mode for the PassBuilder: (kind, file). Kinds as in lc_pb_run.
+fn Ext::pgo(x : Ext) -> (Int, String) {
+  if x.prof_gen {
+    let p = if x.prof_gen_dir == "" { "default_%m.profraw" } else { x.prof_gen_dir + "/default_%m.profraw" }
+    (1, p)
+  } else if x.prof_use != "" {
+    (2, x.prof_use)
+  } else if x.sample_use != "" {
+    (3, x.sample_use)
+  } else {
+    (0, "")
+  }
+}
+
+///|
+/// Append sanitizer instrumentation after the optimisation pipeline
+/// (clang's OptimizerLast position). PGO passes are placed by PGOOptions.
 fn Ext::pipeline(x : Ext, base : String, opt : Int) -> String {
-  let pre = []
-  if x.prof_gen {
-    pre.push("pgo-instr-gen")
-  }
-  if x.prof_use != "" {
-    pre.push("pgo-instr-use")
-  }
-  if x.sample_use != "" {
-    pre.push("sample-profile")
-  }
   let post = []
-  if x.prof_gen {
-    post.push("instrprof")
-  }
   if x.sanitize.contains("address") {
     post.push("asan")
   }
@@ -190,11 +200,9 @@ fn Ext::pipeline(x : Ext, base : String, opt : Int) -> String {
     post.push("msan<eager-checks>")
   }
   if post.length() > 0 && opt > 0 {
-    // clean up after instrumentation, as clang's OptimizerLast does
     post.push("function(instcombine<no-verify-fixpoint>,simplifycfg)")
   }
-  let all = pre.copy()
-  all.push(base)
+  let all = [base]
   for p in post {
     all.push(p)
   }

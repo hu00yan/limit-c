@@ -287,18 +287,187 @@ fn random_equiv(a : Expr, b : Expr, leaves : Int, w : Int) -> Bool {
 
 ///|
 fn render_candidate(e : Expr, leaf_names : Array[String], w : Int, name : String) -> String {
-  fn atom(x : Expr, names : Array[String]) -> String {
+  let lines : Array[String] = []
+  let mut k = 0
+  fn go(x : Expr, dst : String) -> String {
     match x {
-      Leaf(i) => names[i]
+      Leaf(i) => leaf_names[i]
       Const(c) => c.to_string()
-      _ => "?"
+      Bin(op, a, b) => {
+        let sa = go(a, "")
+        let sb = go(b, "")
+        let d = if dst != "" {
+          dst
+        } else {
+          k += 1
+          "\{name}.so\{k}"
+        }
+        lines.push("  \{d} = \{op} i\{w} \{sa}, \{sb}")
+        d
+      }
     }
   }
 
   match e {
-    Leaf(_) | Const(_) => "  \{name} = add i\{w} \{atom(e, leaf_names)}, 0"
-    Bin(op, x, y) => "  \{name} = \{op} i\{w} \{atom(x, leaf_names)}, \{atom(y, leaf_names)}"
+    Leaf(_) | Const(_) => "  \{name} = add i\{w} \{go(e, "")}, 0"
+    _ => {
+      let _ = go(e, name)
+      lines.join("\n")
+    }
   }
+}
+
+///|
+/// Fixed probe inputs for observational-equivalence pruning.
+fn probes(leaves : Int) -> Array[Array[Int64]] {
+  let specials = [0L, 1L, -1L, 2L, 0x80L, 0x8000_0000L, 0x7FFF_FFFFL, 3L, 0x5555L]
+  let out = []
+  for t in 0..<20 {
+    let env = []
+    for i in 0..<leaves {
+      env.push(
+        if t < specials.length() {
+          specials[(t + 2 * i) % specials.length()]
+        } else {
+          (0x9E3779B97F4A7C15L * (t * 7 + i + 1).to_int64()) ^ (t.to_int64() << 17)
+        },
+      )
+    }
+    out.push(env)
+  }
+  out
+}
+
+///|
+fn signature(e : Expr, ps : Array[Array[Int64]], w : Int) -> Int64 {
+  // 64-bit fingerprint of the outputs on the probes (FNV-style mixing);
+  // a collision only costs a wasted z3 call, never a wrong rewrite.
+  let mut h = 0xcbf29ce484222325L
+  for env in ps {
+    h = (h ^ mask(e.eval(env, w), w)) * 0x100000001b3L
+  }
+  h
+}
+
+///|
+/// Enumerative synthesis (Souper-style, bottom-up with observational
+/// equivalence): all expressions of cost <= 2 over the leaves and constants,
+/// plus constants synthesised from input/output examples
+/// (x op c with c solved from one probe and checked on the rest).
+/// Returns candidates cheaper than `max_cost` whose probe signature matches
+/// `target`, cheapest first.
+fn synthesize(
+  target : Expr,
+  leaves : Int,
+  consts : Array[Int64],
+  w : Int,
+  max_cost : Int,
+) -> Array[Expr] {
+  let ps = probes(leaves)
+  let want = signature(target, ps, w)
+  let found : Array[Expr] = []
+  let seen : Map[Int64, Bool] = {}
+  let level0 : Array[Expr] = []
+  for i in 0..<leaves {
+    level0.push(Leaf(i))
+  }
+  let cs = [0L, 1L, -1L]
+  for c in consts {
+    if !cs.contains(c) {
+      cs.push(c)
+    }
+  }
+  for c in cs {
+    level0.push(Const(c))
+  }
+  for e in level0 {
+    let sg = signature(e, ps, w)
+    if sg == want {
+      found.push(e)
+    }
+    seen[sg] = true
+  }
+  if max_cost <= 1 {
+    return found
+  }
+  // constants from examples: x op c
+  for i in 0..<leaves {
+    let x0 = ps[0][i]
+    let t0 = target.eval(ps[0], w)
+    for op in ["add", "sub", "xor"] {
+      let c = match op {
+        "add" => t0 - x0
+        "sub" => x0 - t0
+        _ => t0 ^ x0
+      }
+      let c = sext(mask(c, w), w)
+      let e = Bin(op, Leaf(i), Const(c))
+      if signature(e, ps, w) == want {
+        found.push(e)
+      }
+    }
+  }
+  let bin_ops = ["add", "sub", "mul", "and", "or", "xor"]
+  let shift_ops = ["shl", "lshr", "ashr"]
+  let level1 : Array[Expr] = []
+  fn consider(e : Expr, keep : Array[Expr]) -> Unit {
+    let sg = signature(e, ps, w)
+    if sg == want {
+      found.push(e)
+    }
+    if !seen.contains(sg) {
+      seen[sg] = true
+      keep.push(e)
+    }
+  }
+
+  for op in bin_ops {
+    for x in level0 {
+      for y in level0 {
+        if x is Const(_) && y is Const(_) {
+          continue
+        }
+        consider(Bin(op, x, y), level1)
+      }
+    }
+  }
+  for op in shift_ops {
+    for x in level0 {
+      for c in 1..<w {
+        if x is Leaf(_) {
+          consider(Bin(op, x, Const(c.to_int64())), level1)
+        }
+      }
+    }
+  }
+  if max_cost <= 2 || found.length() > 0 || leaves > 3 {
+    return found
+  }
+  // cost 2: one level-1 node combined with an atom
+  let level2 : Array[Expr] = []
+  for op in bin_ops {
+    for x in level1 {
+      for y in level0 {
+        consider(Bin(op, x, y), level2)
+        if op == "sub" {
+          consider(Bin(op, y, x), level2)
+        }
+      }
+    }
+    if found.length() > 0 {
+      break
+    }
+  }
+  if found.length() == 0 {
+    for op in shift_ops {
+      for x in level1 {
+        for c in 1..<w {
+          consider(Bin(op, x, Const(c.to_int64())), level2)
+        }
+      }
+    }
+  }
+  found
 }
 
 ///|
@@ -376,7 +545,9 @@ pub fn run(ir : String, max_roots~ : Int = 2000) -> (String, Stats) {
       stats.roots += 1
       let se = e.to_sexpr()
       let mut done = false
-      for cand in candidates(leaf_names.length(), consts, root.width, cost) {
+      let cands = synthesize(e, leaf_names.length(), consts, root.width, cost)
+      cands.sort_by((a, b) => a.cost() - b.cost())
+      for cand in cands {
         if done || cand.cost() >= cost {
           continue
         }

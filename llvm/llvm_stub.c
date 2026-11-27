@@ -203,3 +203,13 @@ MOONBIT_FFI_EXPORT void lc_cl_options(moonbit_bytes_t joined) {
   for (char *p = strtok(s, "\n"); p && argc < 63; p = strtok(NULL, "\n")) argv[argc++] = p;
   LLVMParseCommandLineOptions(argc, argv, "limitc");
 }
+
+/* ---- PassBuilder with PGOOptions / Polly (C++ glue in llvm_pb.cpp) ---- */
+extern int lc_pb_run(LLVMModuleRef, const char *, LLVMTargetMachineRef, int, const char *, int);
+extern const char *lc_pb_last_error(void);
+MOONBIT_FFI_EXPORT int lc_run_passes_ex(LLVMModuleRef m, moonbit_bytes_t pipeline, LLVMTargetMachineRef tm,
+                                        int pgo, moonbit_bytes_t prof, int flags) {
+  int r = lc_pb_run(m, (const char *)pipeline, tm, pgo, (const char *)prof, flags);
+  if (r) set_err(LLVMCreateMessage(lc_pb_last_error()));
+  return r;
+}

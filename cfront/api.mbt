@@ -41,6 +41,7 @@ pub fn preprocess_file(path : String, o : FrontendOptions) -> String {
 /// Parse a C file and return its typed globals and the parser (for linting).
 pub fn parse_file(path : String, o : FrontendOptions) -> (Array[Obj], Array[String]) {
   let pp = make_pp(o)
+  field_reorder.val = o.gen.field_reorder
   let toks = convert_tokens(pp.run(path))
   let p = Parser::new(toks)
   let globals = p.parse()

@@ -584,6 +584,9 @@ fn Parser::struct_union_decl(self : Parser, kind : TyKind) -> CType {
   }
   if kind == TStruct {
     layout_struct(ty)
+    if field_reorder.val && !attr.packed && pk == 0 && !self.tok().file.name.has_prefix("/usr/") {
+      reorder_fields(ty)
+    }
   } else {
     layout_union(ty)
   }
@@ -681,4 +684,50 @@ fn get_struct_member(ty : CType, name : String) -> (Member, Array[Member])? {
     }
   }
   None
+}
+
+///|
+/// Profile option opt.field-reorder: the program promises it never depends
+/// on member layout (no offsetof games, no binary I/O of the struct, no
+/// punning beyond the first member). Members keep their declaration order
+/// (initializers stay positional) but get offsets assigned largest-alignment
+/// first, removing padding. The first member stays at offset 0.
+pub let field_reorder : Ref[Bool] = { val: false }
+
+///|
+fn reorder_fields(ty : CType) -> Unit {
+  let ms = ty.members
+  if ms.length() < 3 {
+    return
+  }
+  for m in ms {
+    if m.is_bitfield || m.ty.kind == TArray && m.ty.array_len < 0 || m.ty.size < 0 {
+      return
+    }
+  }
+  let idx = Array::makei(ms.length() - 1, i => i + 1)
+  idx.sort_by((a, b) => {
+    let c = ms[b].align - ms[a].align
+    if c != 0 {
+      c
+    } else {
+      a - b
+    }
+  })
+  let mut off = ms[0].ty.size
+  let mut maxalign = ms[0].align.max(1)
+  for i in idx {
+    let m = ms[i]
+    off = align_to(off, m.align.max(1))
+    m.offset = off
+    off += m.ty.size
+    maxalign = maxalign.max(m.align)
+  }
+  let size = align_to(off, maxalign)
+  if size < ty.size {
+    ty.size = size
+  } else {
+    // no gain: restore declaration-order layout
+    layout_struct(ty)
+  }
 }

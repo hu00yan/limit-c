@@ -683,7 +683,8 @@ fn IRGen::binary(self : IRGen, n : Node) -> String {
       NDiv => "fdiv"
       _ => "frem"
     }
-    self.emit("\{r} = \{op} \{ty} \{a}, \{b}")
+    let fl = if self.opts.fp_flags != "" { self.opts.fp_flags + " " } else { "" }
+    self.emit("\{r} = \{op} \{fl}\{ty} \{a}, \{b}")
     return r
   }
   let u = t.is_unsigned || t.kind == TBool

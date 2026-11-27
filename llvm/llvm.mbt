@@ -311,3 +311,31 @@ pub fn set_cl_options(opts : Array[String]) -> Unit {
     lc_cl_options(cstr(opts.join("\n")))
   }
 }
+
+///|
+#borrow(m, pipeline, tm, prof)
+extern "C" fn lc_run_passes_ex(
+  m : Module,
+  pipeline : Bytes,
+  tm : TargetMachine,
+  pgo : Int,
+  prof : Bytes,
+  flags : Int,
+) -> Int = "lc_run_passes_ex"
+
+///|
+/// PassBuilder with PGO options (pgo: 0 none, 1 instr-gen, 2 instr-use,
+/// 3 sample-use) and optional Polly registration (flags & 1).
+pub fn Module::run_passes_ex(
+  self : Module,
+  pipeline : String,
+  tm : TargetMachine,
+  pgo~ : Int = 0,
+  prof~ : String = "",
+  polly~ : Bool = false,
+) -> Unit raise LLVMError {
+  let flags = if polly { 1 } else { 0 }
+  if lc_run_passes_ex(self, cstr(pipeline), tm, pgo, cstr(prof), flags) != 0 {
+    raise LLVMError("passes '\{pipeline}': \{last_error()}")
+  }
+}

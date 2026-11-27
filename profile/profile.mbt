@@ -36,6 +36,21 @@ pub struct Profile {
   mut superopt : Level
   mut mlgo_inliner : Level
   mut pgo_profile : String
+  opt_flags : Map[String, Level] // opt.polly, opt.hot-cold-split, opt.fast-math, ...
+}
+
+///|
+pub let known_opt_flags : Array[String] = [
+  "polly", "hot-cold-split", "split-machine-functions", "fast-math", "field-reorder",
+  "stoke-apply",
+]
+
+///|
+pub fn Profile::opt_flag(self : Profile, k : String) -> Bool {
+  match self.opt_flags.get(k) {
+    Some(Off) | None => false
+    _ => true
+  }
 }
 
 ///|
@@ -53,6 +68,7 @@ pub fn Profile::default() -> Profile {
     superopt: Off,
     mlgo_inliner: Off,
     pgo_profile: "",
+    opt_flags: {},
   }
 }
 
@@ -119,6 +135,8 @@ pub fn Profile::parse(text : String) -> Profile raise ProfileError {
           TStr(s) => p.pgo_profile = s
           _ => raise ProfileError("opt.pgo-profile must be a string")
         }
+      _ if k.has_prefix("opt.") && known_opt_flags.contains(k.view(start_offset=4).to_string()) =>
+        p.opt_flags[k.view(start_offset=4).to_string()] = level_of(v, k)
       _ =>
         if k.has_prefix("rules.") {
           let r = k.view(start_offset=6).to_string()

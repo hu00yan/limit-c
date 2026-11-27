@@ -187,6 +187,10 @@ fn parse_args(args : Array[String]) -> Driver {
       "-O1" => d.opt = 1
       "-O" | "-O2" => d.opt = 2
       "-O3" => d.opt = 3
+      "-Ofast" => {
+        d.opt = 3
+        d.x.fast_math = true
+      }
       "-Os" => d.opt = 4
       "-Oz" => d.opt = 5
       "-fwrapv" | "-fno-strict-overflow" => {
@@ -305,6 +309,14 @@ fn Driver::frontend_opts(d : Driver, prof : @profile.Profile) -> @cfront.Fronten
   g.common_symbols = d.common
   g.wrapv = d.wrapv
   prof.apply_gen(g)
+  g.field_reorder = prof.opt_flag("field-reorder")
+  g.fp_flags = if d.x.fast_math {
+    "fast"
+  } else if d.x.fp_contract || prof.opt_flag("stoke-apply") {
+    "contract"
+  } else {
+    ""
+  }
   let defs = d.defines.copy()
   defs.push("__limitc__=1")
   @cfront.FrontendOptions::new(include_paths=incs, defines=defs, undefs=d.undefs, gen=g)
@@ -428,7 +440,8 @@ fn Driver::optimize(
   let t0 = @llvm.now_ns()
   d.x.instrument_attrs(m)
   let pipe = d.x.pipeline(opt_pipeline(d), d.opt)
-  m.run_passes(pipe, tm)
+  let (pk, pf) = d.x.pgo()
+  m.run_passes_ex(pipe, tm, pgo=pk, prof=pf, polly=d.x.polly)
   timed(d, "optimize (\{pipe})", t0)
   if d.superopt {
     let t1 = @llvm.now_ns()
@@ -561,6 +574,18 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
       d.x.debug = true
     }
   }
+  if prof.opt_flag("polly") {
+    d.x.polly = true
+  }
+  if prof.opt_flag("hot-cold-split") {
+    d.x.hot_cold = true
+  }
+  if prof.opt_flag("split-machine-functions") {
+    d.x.split_machine_fns = true
+  }
+  if prof.opt_flag("fast-math") {
+    d.x.fast_math = true
+  }
   if prof.level("closed-world") != @profile.Off {
     d.closed_world = true
   }
@@ -626,10 +651,6 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
           None => main_m = Some(m)
           Some(mm) => mm.link(m)
         }
-      }
-      let pn = d.x.profile_name_ir()
-      if pn != "" {
-        main_m.unwrap().link(ctx.parse_ir(pn, "profname"))
       }
       timed(d, "frontend+link all modules", t0)
       let m = d.optimize(ctx, main_m.unwrap(), tm, true)

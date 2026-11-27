@@ -11,6 +11,8 @@ pub(all) struct GenOptions {
   mut wrapv : Bool // -fwrapv / -fno-strict-overflow: no nsw on signed arithmetic
   soa_disabled_fns : Map[String, Bool] // functions where the linter refused SoA
   mut debug_lines : Bool // -g / sanitizers / AutoFDO: DWARF line tables
+  mut field_reorder : Bool // profile opt.field-reorder
+  mut fp_flags : String // "" | "contract" (-ffp-contract=fast, opt.stoke-apply) | "fast" (-ffast-math)
   mut strict_aliasing : Bool // C type-based aliasing rules => !tbaa (off: -fno-strict-aliasing)
   mut ubsan : Bool // -fsanitize=undefined: overflow / div / shift checks
   mut ubsan_abort : Bool // -fno-sanitize-recover
@@ -28,6 +30,8 @@ pub fn GenOptions::default() -> GenOptions {
     wrapv: false,
     soa_disabled_fns: {},
     debug_lines: false,
+    field_reorder: false,
+    fp_flags: "",
     strict_aliasing: true,
     ubsan: false,
     ubsan_abort: false,
