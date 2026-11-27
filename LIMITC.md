@@ -18,7 +18,7 @@ The working compiler lives in these packages:
 | `limitc/` | The driver executable. |
 
 Python is not used anywhere in the compiler or the optimizer. The v0
-prototype is still in `/workspace/limit-c`, and its `scripts/opt/*.py` were
+prototype (Python, not in this repository) had `scripts/opt/*.py`, which were
 ported into `superopt/`, `mlgo/` and `stoke/`.
 
 ## Pipeline
@@ -422,23 +422,36 @@ Other measurements (earlier, same box):
 - Synthesis superoptimizer: 5 rewrites on `tests/opt/superopt_cases.c`;
   on Lua 0 rewrites — LLVM's O3 already covers them.
 
-Three tiers (ratio = other compiler's time / limitc's time, >1 means
-limitc is faster; geometric means over the final sweep):
+Headline tiers (ratio = other compiler's time / limitc's time, >1 means
+limitc is faster; geometric means over the final sweep, ordinary programs
+only):
 
 | tier | vs gcc -O3 / best gcc | vs clang -O3 / best clang |
 |---|---|---|
 | default, `-O3`, no profile (Lua, sqlite, crc32, crc64, md5) | 1.01× (range 0.89–1.10) | 1.00× (0.96–1.02) |
-| ... the same including naive matmul (no Polly) | 0.72× (gcc 7.7× faster on matmul) | 1.00× |
-| special optimisations, best limitc vs best gcc/clang variant incl. their PGO/PGO+BOLT (Lua, sqlite) | 1.11× (1.03–1.19) | 1.07× (1.04–1.08) |
-| ... with Polly matmul and field split | 1.79× (1.03–3.0) | 3.0× (1.04–22) |
-| restricted mode / Limit-C layout (restricted bench, Bench A) | 1.70× (1.52–1.91) | 4.6× (restricted bench) |
+| with a profile: best limitc vs best gcc/clang build incl. their PGO/PGO+BOLT (Lua, sqlite) | 1.11× (1.03–1.19) | 1.07× (1.04–1.08) |
+| restricted mode / Limit-C layout (restricted bench, Bench A) | 1.70× (1.52–1.91) | 4.6× (restricted bench; clang 348.6 ms is unusually slow there) |
+
+So: on ordinary code with no profile limitc is clang (same LLVM back end);
+with a profile it is 3–19 % faster than the best gcc/clang builds; restricted
+code is 1.5–1.9× gcc.
+
+Niche cases, deliberately **not** folded into the tiers above (an earlier
+version of this table had a "with Polly matmul and field split" row with
+geomeans of 1.79× / 3.0×; those were driven almost entirely by these two
+benchmarks and overstated the typical gain):
+
+| case | result | why it is niche |
+|---|---|---|
+| naive matmul N=1024 with Polly | 3831 → 179 ms (21×); 2.8× gcc | a textbook loop nest that a loop optimiser was built for; gcc gets 8× of it by itself via loop interchange; Lua/sqlite gain nothing from Polly |
+| hot/cold field split, synthetic | 47 → 16 ms (2.9×) | the benchmark was written to have 2 hot of 6 fields; real gains depend on the data layout (published: 6–18 %) |
+| naive matmul *without* Polly | gcc 7.7× faster than limitc | the reverse niche: including it drags the default-tier geomean vs gcc to 0.72× |
 
 Summary: limitc does **not** beat every compiler on every program. With a
 profile it is the fastest on both Lua and sqlite; with layout information
-(restricted mode, `limit.toml`, field split) it wins clearly; with Polly it
-wins matmul; with no profile and no layout hints it is on par with clang
-(same LLVM backend) and sometimes behind gcc (fib, crc32, matmul without
-Polly).
+(restricted mode, `limit.toml`, field split) it wins clearly; with no
+profile and no layout hints it is on par with clang (same LLVM backend) and
+sometimes behind gcc (fib, crc32, matmul without Polly).
 
 ## Propeller vs BOLT
 
