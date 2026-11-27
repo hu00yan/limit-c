@@ -1,6 +1,6 @@
 #!/bin/bash
 # Each sanitizer must catch its planted bug and stay silent on clean.c.
-R=$(cd "$(dirname "$0")/../.." && pwd); L=${LIMITC:-$R/_build/native/release/build/limitc/limitc.exe}
+R=$(cd "$(dirname "$0")/../.." && pwd); L=$(sh "$(cd "$(dirname "$0")/../.." && pwd)/scripts/limitc-path.sh")
 T=$(mktemp -d); cd "$R/tests/san"; pass=0; fail=0
 check() { # name flags src pattern
   if "$L" $2 "$3" -o "$T/$1" 2>"$T/$1.clog"; then

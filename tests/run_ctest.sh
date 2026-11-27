@@ -2,7 +2,7 @@
 # Differential test: every ctest/ and ctest2/ program compiled by limitc and by
 # gcc must print the same output and exit code.
 root="$(cd "$(dirname "$0")/.." && pwd)"
-L="${LIMITC:-$root/_build/native/debug/build/limitc/limitc.exe}"
+L="$(sh "$(cd "$(dirname "$0")/.." && pwd)/scripts/limitc-path.sh")"
 out="${TMPDIR:-/tmp}/limitc-ctest"
 mkdir -p "$out"
 pass=0; fail=0; failed=()

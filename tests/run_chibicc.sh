@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs chibicc's test suite through limitc (common helper compiled by gcc).
 root="$(cd "$(dirname "$0")/.." && pwd)"
-L="${LIMITC:-$root/_build/native/debug/build/limitc/limitc.exe}"
+L="$(sh "$(cd "$(dirname "$0")/.." && pwd)/scripts/limitc-path.sh")"
 T="$root/chibicc/test"
 out="${TMPDIR:-/tmp}/limitc-chibicc"
 mkdir -p "$out"
