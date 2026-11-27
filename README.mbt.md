@@ -1,3 +1,5 @@
+> **This fork:** the working Limit-C compiler (`limitc`: C frontend, libLLVM/z3 FFI, profiles, MLGO/superopt/STOKE in MoonBit) is documented in [LIMITC.md](LIMITC.md). The sections below describe upstream mbtcc.
+
 # mbtcc
 
 [中文](#mbtcc-1)
