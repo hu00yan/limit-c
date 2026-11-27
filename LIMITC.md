@@ -651,6 +651,94 @@ support is weakest there). Superoptimizer rewrites are already proved per
 rewrite by z3 at compile time, and STOKE rewrites are applied only by LLVM
 under fast-math, so verifying those again adds little.
 
+## Compile speed vs clang (v0.1.1, 2026-11-27, 06:40–07:40 PST)
+
+Workload: the 267 kphp-kdb files that gcc, clang and limitc all compile,
+`-O2 -c`, one file at a time, files interleaved between compilers in the
+same run (`/workspace/lc-perf/cmp3.sh`, not shipped). limitc's default
+target is `-march=native`, so clang is measured with `-march=native` too
+(earlier "55.2 s vs 44.5 s" numbers compared limitc-native with
+clang-generic; with the same target the gap was 52.3 vs 45.5 s).
+
+| | run 1 | run 2 |
+|---|---|---|
+| limitc 0.1.0 | 58.1 s | 57.8 s |
+| limitc 0.1.1 | 53.4 s | 54.4 s |
+| clang 19 `-march=native` | 48.5 s | 48.6 s |
+
+0.1.1 is 6–8 % faster than 0.1.0; the gap to clang went from ~19 % to
+~11 %. Where the time went and what changed:
+
+- **Optimizer outliers from case ranges.** GNU `case A ... A+255:` was
+  expanded into 256 switch entries; on such switches LLVM's
+  CorrelatedValuePropagation/JumpThreading took 250 ms on one function
+  (lists-log-split.c). Ranges of 64+ values are now one subtract-and-compare
+  each, as clang does (−1.5 s optimizer time on kphp-kdb). This also fixed
+  two old bugs: an unsigned range crossing 2^31/2^63 was dropped as empty,
+  and a range ending at INT64_MAX hung the compiler. Overlapping case values
+  are now an error, as in gcc and clang.
+- **Unused static functions** (static inline header helpers) are no longer
+  generated: LLVM deleted them anyway (−0.3 s).
+- **Front-end memory teardown.** limitc's front end runs on MoonBit's
+  reference counting; freeing the token list, AST and IR generator at the
+  end of a compile was ~4 % of total time. A compile process now keeps
+  them until exit (bounded to inputs of ≤ 500k tokens, so the sqlite
+  amalgamation's peak memory does not grow).
+- **Arrays sized by their initializer** were parsed twice; scalar element
+  lists are now counted by skipping tokens (dl-utils-lite.c, 65,536
+  elements: parse 2.25 → 1.93 s).
+
+Each change was checked to leave the output unchanged: all 267 objects
+compared before/after (byte-identical, or identical per-function code in a
+different order, or identical canonicalised optimised IR; one file differs
+only in LLVM-inferred alignment annotations), plus the full release check.
+
+What remains (measured, not fixed): the C front end is still ~1.2× clang's
+per file, almost all of it in the MoonBit runtime (`moonbit_drop_object`,
+mimalloc), which is a property of the language runtime, not of an
+algorithm; dl-utils-lite.c's 65,536-element macro-generated initializer
+alone costs 1.5 s more than in clang. LLVM optimisation and code generation
+take the same time as in clang for the same IR (checked by running clang's
+code generator on limitc's optimised IR); `m.verify()` is kept on purpose
+(clang skips IR verification, but limitc's front end is younger and the
+verifier turns a front-end bug into an error instead of wrong code).
+Process startup is cheaper than clang's (15.8 vs 21.8 ms).
+
+### Building limitc itself
+
+| | before | after |
+|---|---|---|
+| `scripts/build-release.sh`, clean | 38.8 s | 22.9 s (builds only the `limitc` package) |
+| `moon build --target native --release limitc`, clean | 21.2 s | same |
+| debug build after touching `cfront` | 7.8 s | same (use this while developing) |
+
+The rest is one 9.9 MB C file that moonc generates and `cc -O2`
+compiles in ~19 s on one core. Measured alternatives were rejected:
+gcc `-O1` builds in 9.7 s but the resulting compiler parses 12 % slower;
+clang `-O2` builds slower (21.6 s); gcc PGO and `-O3` of that file did not
+make limitc measurably faster, because the hot code is in MoonBit's
+precompiled runtime.
+
+### Optimisations considered and skipped (v0.1.1)
+
+Shipped only if the gain is measured and the transform is proved; these
+were not:
+
+- **select/min/max in the superoptimizer.** In Lua and sqlite at `-O3`,
+  LLVM leaves 0 of 1,038 selects as un-canonicalised min/max idioms
+  (116 are already `llvm.[su]{min,max}`), and the existing integer
+  superoptimizer finds 0 rewrites on Lua. No measurable gain to prove.
+- **Profile-driven SoA / hot-cold field split for ordinary code.** The
+  legality check finds candidates only in small read-only tables (Lua's
+  21-entry `priority`, sqlite keyword tables of ≤ 72 entries) and in
+  kphp-kdb's `dns-data.c` (two large arrays), which has no runnable
+  workload to measure. Without a measurable win the layout change is
+  not worth its risk.
+- **Static libc / libc in LTO.** Lua benchmarks, limitc `-O3`, best of 5 per
+  benchmark: dynamic PIE 2,945 ms, `-static` 2,921 ms, `-no-pie` 3,000 ms,
+  i.e. within noise and with mixed signs. glibc ships no LTO bitcode, and
+  no LTO-able libc (musl) is installed. Skipped.
+
 ## Interim and not done
 
 Optimisation status (2026-11-27):

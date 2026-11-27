@@ -108,10 +108,10 @@ and [MoonBit](https://www.moonbitlang.com/download).
 Install limitc (into `~/.local` by default; `install.sh` only checks the dependencies and prints the command above if one is missing):
 
 ```sh
-curl -fsSL https://github.com/hu00yan/limit-c/releases/download/v0.1.0/get.sh | sh
+curl -fsSL https://github.com/hu00yan/limit-c/releases/download/v0.1.1/get.sh | sh
 ```
 
-The installer downloads the v0.1.0 tarball, checks it against the release's `SHA256SUMS`, and installs `~/.local/bin/limitc`. From a source checkout instead: `bash scripts/build-release.sh && sh scripts/install.sh --prefix ~/.local release-out/limitc-*-linux-x86_64.tar.gz` (needs MoonBit and `llvm-19-dev`). Benchmark sources are not in the repository: `sh scripts/fetch-bench-sources.sh` downloads them.
+The installer downloads the v0.1.1 tarball, checks it against the release's `SHA256SUMS`, and installs `~/.local/bin/limitc`. From a source checkout instead: `bash scripts/build-release.sh && sh scripts/install.sh --prefix ~/.local release-out/limitc-*-linux-x86_64.tar.gz` (needs MoonBit and `llvm-19-dev`). Benchmark sources are not in the repository: `sh scripts/fetch-bench-sources.sh` downloads them.
 
 ### Guide: MLGO register allocation (custom LLVM)
 

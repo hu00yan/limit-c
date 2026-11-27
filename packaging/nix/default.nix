@@ -2,7 +2,7 @@
 { pkgs ? import <nixpkgs> {} }:
 pkgs.stdenv.mkDerivation rec {
   pname = "limitc";
-  version = "0.1.0";
+  version = "0.1.1";
   src = pkgs.fetchurl {
     url = "https://github.com/hu00yan/limit-c/releases/download/v${version}/limitc-${version}-linux-x86_64.tar.gz";
     sha256 = pkgs.lib.fakeSha256; # replace after the first release

@@ -6,14 +6,14 @@
 class Limitc < Formula
   desc "Optimizing C compiler: MoonBit frontend on LLVM 19, PGO/BOLT/sanitizers"
   homepage "https://github.com/hu00yan/limit-c"
-  version "0.1.0"
+  version "0.1.1"
   license "Apache-2.0"
 
   depends_on :linux
   depends_on arch: :x86_64
 
   # Prebuilt binary, dynamically linked against llvm@19's libLLVM.
-  url "https://github.com/hu00yan/limit-c/releases/download/v0.1.0/limitc-0.1.0-linux-x86_64.tar.gz"
+  url "https://github.com/hu00yan/limit-c/releases/download/v0.1.1/limitc-0.1.1-linux-x86_64.tar.gz"
   sha256 "REPLACE_WITH_RELEASE_SHA256"
 
   head do
