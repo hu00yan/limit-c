@@ -167,7 +167,7 @@ Pass `-march=x86-64-v2` (or similar) for binaries meant for other machines.
 Measurements were taken on 2026-11-26 at 18:11–18:15 PST. The box is shared:
 the load average was about 12 on 8 cores, so the timings are noisy.
 
-- `moon test --target native`: 179/179 pass. The count includes 4 profile
+- `moon test --target native`: 180/180 pass. The count includes 4 profile
   tests, 3 superopt tests, 3 mlgo tests, 4 stoke tests and the upstream
   suites.
 - `tests/run_ctest.sh` (107 C programs, output compared with gcc): 107/107.
