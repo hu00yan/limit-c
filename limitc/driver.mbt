@@ -21,6 +21,7 @@ struct Driver {
   mut pipeline : String
   mut lang : String
   mut common : Bool
+  mut wrapv : Bool
   mut pic : Bool
   mut cpu : String
 }
@@ -95,6 +96,7 @@ fn parse_args(args : Array[String]) -> Driver {
     pipeline: "",
     lang: "",
     common: true,
+    wrapv: false,
     pic: true,
     cpu: "native",
   }
@@ -160,6 +162,10 @@ fn parse_args(args : Array[String]) -> Driver {
       "-O3" => d.opt = 3
       "-Os" => d.opt = 4
       "-Oz" => d.opt = 5
+      "-fwrapv" | "-fno-strict-overflow" => {
+        d.wrapv = true
+        d.cxx_args.push(a)
+      }
       "-fno-common" => d.common = false
       "-fcommon" => d.common = true
       "-fno-pic" | "-fno-PIC" | "-fno-pie" | "-no-pie" => {
@@ -184,8 +190,11 @@ fn parse_args(args : Array[String]) -> Driver {
           d.profile_path = a.view(start_offset=10).to_string()
         } else if a.has_prefix("-std=") && is_cxx_std(a) {
           d.cxx_args.push(a)
+        } else if a.has_prefix("-f") || a.has_prefix("-g") {
+          // C++ frontend gets codegen-relevant flags; cfront ignores them
+          d.cxx_args.push(a)
         } else if a.has_prefix("-") {
-          // -g, -W*, -f*, -std=c*, -M* ... accepted and ignored
+          // -W*, -std=c*, -M*, -m* ... accepted and ignored
           ()
         } else {
           d.inputs.push(a)
@@ -257,6 +266,7 @@ fn Driver::frontend_opts(d : Driver, prof : @profile.Profile) -> @cfront.Fronten
   }
   let g = @cfront.GenOptions::default()
   g.common_symbols = d.common
+  g.wrapv = d.wrapv
   prof.apply_gen(g)
   let defs = d.defines.copy()
   defs.push("__limitc__=1")

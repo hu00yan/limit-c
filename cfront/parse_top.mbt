@@ -41,10 +41,8 @@ fn Parser::declaration(self : Parser, basety : CType, attr : VarAttr) -> Node {
     }
     if ty.kind == TVLA {
       let v = self.new_lvar(name, ty, ntok)
-      let sz = self.vla_size_expr(ty, ntok)
-      let size_var = self.new_lvar("", ty_ulong(), ntok)
-      ty.vla_size = Some(size_var)
-      let a = new_binary(NAssign, new_var_node(size_var, ntok), sz, ntok)
+      let a = self.compute_vla_size(ty, ntok)
+      let size_var = ty.vla_size.unwrap()
       let alloc = new_node(NBuiltin, ntok)
       alloc.builtin = "__lc_vla_alloc"
       alloc.lhs = Some(new_var_node(v, ntok))
@@ -89,6 +87,33 @@ fn Parser::vla_size_expr(self : Parser, ty : CType, tok : Token) -> Node {
   let base = self.vla_size_expr(ty.elem(), tok)
   let len = new_cast(ty.vla_len.unwrap(), ty_ulong())
   new_binary(NMul, len, base, tok)
+}
+
+///|
+/// Assign a size variable to every VLA level of `ty` (innermost first).
+fn Parser::compute_vla_size(self : Parser, ty : CType, tok : Token) -> Node {
+  let mut node = new_node(NNullExpr, tok)
+  node.ty = Some(ty_void())
+  match ty.base {
+    Some(b) =>
+      if ty.kind != TPtr {
+        node = new_binary(NComma, node, self.compute_vla_size(b, tok), tok)
+      }
+    None => ()
+  }
+  if ty.kind != TVLA {
+    return node
+  }
+  let elem = ty.elem()
+  let base_sz = match elem.vla_size {
+    Some(v) => if elem.kind == TVLA { new_var_node(v, tok) } else { new_ulong(elem.size.to_int64(), tok) }
+    None => new_ulong(elem.size.to_int64(), tok)
+  }
+  let v = self.new_lvar("", ty_ulong(), tok)
+  ty.vla_size = Some(v)
+  let len = new_cast(ty.vla_len.unwrap(), ty_ulong())
+  let e = new_binary(NAssign, new_var_node(v, tok), new_binary(NMul, len, base_sz, tok), tok)
+  new_binary(NComma, node, e, tok)
 }
 
 ///|

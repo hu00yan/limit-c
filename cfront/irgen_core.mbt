@@ -8,6 +8,7 @@ pub(all) struct GenOptions {
   mut module_name : String
   mut soa_structs : Array[String] // profile: forced AoS->SoA for these struct tags
   mut const_globals : Bool // profile: never-written globals become constant
+  mut wrapv : Bool // -fwrapv / -fno-strict-overflow: no nsw on signed arithmetic
   soa_disabled_fns : Map[String, Bool] // functions where the linter refused SoA
 }
 
@@ -19,6 +20,7 @@ pub fn GenOptions::default() -> GenOptions {
     module_name: "m",
     soa_structs: [],
     const_globals: false,
+    wrapv: false,
     soa_disabled_fns: {},
   }
 }

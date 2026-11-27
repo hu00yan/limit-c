@@ -56,6 +56,12 @@ fn IRGen::funcall(self : IRGen, n : Node) -> String {
       }
     _ => self.expr(cn)
   }
+  if direct_name == "alloca" && n.args.length() == 1 {
+    let sz = self.cast_val(self.expr(n.args[0]), n.args[0].t(), ty_long())
+    let p = self.fresh()
+    self.emit("\{p} = alloca i8, i64 \{sz}, align 16")
+    return self.cast_val(p, ty_ulong_ptr(), fty.ret())
+  }
   let arg_types = n.args.map(a => a.t())
   let lw = lower_sig(fty, arg_types)
   let args = []

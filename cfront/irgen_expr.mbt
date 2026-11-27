@@ -643,7 +643,11 @@ fn IRGen::binary(self : IRGen, n : Node) -> String {
     return r
   }
   let u = t.is_unsigned || t.kind == TBool
-  let nsw = if !u && (t.kind == TInt || t.kind == TLong) { " nsw" } else { "" }
+  let nsw = if !u && !self.opts.wrapv && (t.kind == TInt || t.kind == TLong) {
+    " nsw"
+  } else {
+    ""
+  }
   let op = match n.kind {
     NAdd => "add" + nsw
     NSub => "sub" + nsw

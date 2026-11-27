@@ -219,17 +219,33 @@ pub fn convert_tokens(toks : Array[Token]) -> Array[Token] {
       // concatenate adjacent string literals
       if i + 1 < toks.length() && toks[i + 1].kind == KStr {
         let c = t.copy()
-        let data = t.str_data.copy()
         let mut ety = t.lit_ty.unwrap().elem()
         let mut j = i + 1
         while j < toks.length() && toks[j].kind == KStr {
-          let nt = toks[j]
-          let nety = nt.lit_ty.unwrap().elem()
+          let nety = toks[j].lit_ty.unwrap().elem()
           if nety.size > ety.size {
             ety = nety
           }
-          data.append(nt.str_data)
           j += 1
+        }
+        let data : Array[Int] = []
+        for k in i..<j {
+          let piece = toks[k]
+          if ety.size > 1 && piece.lit_ty.unwrap().elem().size == 1 {
+            // narrow piece of a wide literal: decode UTF-8 to code points
+            let cps = decode_utf8_ints(piece.str_data)
+            for cp in cps {
+              if ety.size == 2 && cp >= 0x10000 {
+                let c2 = cp - 0x10000
+                data.push(0xD800 + (c2 >> 10))
+                data.push(0xDC00 + (c2 & 0x3FF))
+              } else {
+                data.push(cp)
+              }
+            }
+          } else {
+            data.append(piece.str_data)
+          }
         }
         c.str_data = data
         c.lit_ty = Some(array_of(ety, data.length() + 1))
@@ -254,6 +270,35 @@ pub fn convert_tokens(toks : Array[Token]) -> Array[Token] {
       out.push(t)
     }
     i += 1
+  }
+  out
+}
+
+///|
+fn decode_utf8_ints(b : Array[Int]) -> Array[Int] {
+  let out = []
+  let mut i = 0
+  while i < b.length() {
+    let c = b[i] & 0xFF
+    if c < 0x80 || i + 1 >= b.length() {
+      out.push(c)
+      i += 1
+    } else if c < 0xE0 {
+      out.push(((c & 0x1F) << 6) | (b[i + 1] & 0x3F))
+      i += 2
+    } else if c < 0xF0 && i + 2 < b.length() {
+      out.push(((c & 0x0F) << 12) | ((b[i + 1] & 0x3F) << 6) | (b[i + 2] & 0x3F))
+      i += 3
+    } else if i + 3 < b.length() {
+      out.push(
+        ((c & 0x07) << 18) | ((b[i + 1] & 0x3F) << 12) | ((b[i + 2] & 0x3F) << 6) |
+        (b[i + 3] & 0x3F),
+      )
+      i += 4
+    } else {
+      out.push(c)
+      i += 1
+    }
   }
   out
 }

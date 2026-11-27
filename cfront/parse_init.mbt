@@ -243,7 +243,11 @@ fn Parser::array_initializer1(self : Parser, init : Initializer) -> Unit {
 fn Parser::array_initializer2(self : Parser, init : Initializer) -> Unit {
   // brace elision: consume as many elements as fit
   if init.is_flexible {
-    return
+    let len = self.count_array_init_elements(init.ty)
+    let ni = new_initializer(array_of(init.ty.elem(), len), init.tok, false)
+    init.children = ni.children
+    init.is_flexible = false
+    init.flex_len = len
   }
   let mut i = 0
   while i < init.children.length() && !self.is_end() {
