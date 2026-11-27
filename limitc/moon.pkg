@@ -1,0 +1,18 @@
+import {
+  "Kaida-Amethyst/mbtcc/cfront",
+  "Kaida-Amethyst/mbtcc/llvm",
+  "Kaida-Amethyst/mbtcc/profile",
+  "moonbitlang/x/fs",
+  "moonbitlang/core/env",
+}
+
+warnings = "-1-2-3-6-7-9-15-20-23-27-28-29"
+
+options(
+  "is-main": true,
+  link: {
+    "native": {
+      "cc-link-flags": "-L/usr/lib/llvm-19/lib -lLLVM-19 -Wl,-rpath,/usr/lib/llvm-19/lib",
+    },
+  },
+)

@@ -98,7 +98,7 @@ extern "C" fn lc_system(cmd : Bytes) -> Int = "lc_system"
 extern "C" fn lc_now_ns() -> Int64 = "lc_now_ns"
 
 ///|
-pub suberror LLVMError {
+pub(all) suberror LLVMError {
   LLVMError(String)
 } derive(Debug)
 

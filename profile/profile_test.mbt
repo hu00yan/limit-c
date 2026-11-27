@@ -1,0 +1,54 @@
+///|
+test "default profile is plain C" {
+  let p = Profile::default()
+  for r in known_rules {
+    assert_eq(p.level(r), Off)
+  }
+}
+
+///|
+test "parse levels and soa structs" {
+  let p = Profile::parse(
+    (
+      #|# limit profile
+      #|[profile]
+      #|name = "limit"
+      #|[rules]
+      #|no-pointer-aliasing = "error"
+      #|soa = "warn"   # per-struct opt-in
+      #|arena-only = "off"
+      #|[soa]
+      #|structs = ["Agent", "Particle"]
+      #|[opt]
+      #|level = 3
+    ),
+  )
+  assert_eq(p.name, "limit")
+  assert_eq(p.level("no-pointer-aliasing"), Error)
+  assert_eq(p.level("soa"), Warn)
+  assert_eq(p.level("arena-only"), Off)
+  assert_eq(p.soa_structs, ["Agent", "Particle"])
+  assert_eq(p.opt_level, 3)
+}
+
+///|
+test "unknown rule is rejected" {
+  let ok = try {
+    let _ = Profile::parse("[rules]\nbogus = \"warn\"\n")
+    true
+  } catch {
+    _ => false
+  }
+  assert_false(ok)
+}
+
+///|
+test "soa without structs is rejected" {
+  let ok = try {
+    let _ = Profile::parse("[rules]\nsoa = \"error\"\n")
+    true
+  } catch {
+    _ => false
+  }
+  assert_false(ok)
+}

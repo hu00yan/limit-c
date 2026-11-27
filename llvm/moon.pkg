@@ -7,7 +7,6 @@ options(
   link: {
     "native": {
       "stub-cc-flags": "-I/usr/lib/llvm-19/include -O2",
-      "cc-link-flags": "-L/usr/lib/llvm-19/lib -lLLVM-19 -Wl,-rpath,/usr/lib/llvm-19/lib",
     },
   },
 )

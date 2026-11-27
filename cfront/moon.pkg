@@ -1,0 +1,11 @@
+import {
+  "moonbitlang/x/fs",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}
+
+warnings = "-1-2-3-6-7-9-15-20-23-27-28-29"
+
+options(
+  "native-stub": [ "cfront_stub.c" ],
+)

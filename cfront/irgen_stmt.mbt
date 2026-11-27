@@ -1,0 +1,449 @@
+// Statements, functions and module assembly.
+
+///|
+fn IRGen::stmt(self : IRGen, n : Node) -> Unit {
+  match n.kind {
+    NIf => {
+      let c = self.cond(n.cond.unwrap())
+      let lt = self.fresh_label("if.then")
+      let le = self.fresh_label("if.else")
+      let lend = self.fresh_label("if.end")
+      match n.els {
+        Some(e) => {
+          self.emit_term("br i1 \{c}, label %\{lt}, label %\{le}")
+          self.label(lt)
+          self.stmt(n.then_.unwrap())
+          self.br(lend)
+          self.label(le)
+          self.stmt(e)
+          self.br(lend)
+        }
+        None => {
+          self.emit_term("br i1 \{c}, label %\{lt}, label %\{lend}")
+          self.label(lt)
+          self.stmt(n.then_.unwrap())
+          self.br(lend)
+        }
+      }
+      self.label(lend)
+    }
+    NFor => {
+      match n.init {
+        Some(i) => self.stmt(i)
+        None => ()
+      }
+      let lcond = self.fresh_label("for.cond")
+      let lbody = self.fresh_label("for.body")
+      self.br(lcond)
+      self.label(lcond)
+      match n.cond {
+        Some(c) => {
+          let v = self.cond(c)
+          self.emit_term("br i1 \{v}, label %\{lbody}, label %\{n.brk_label}")
+        }
+        None => self.br(lbody)
+      }
+      self.label(lbody)
+      self.stmt(n.then_.unwrap())
+      self.label(n.cont_label)
+      match n.inc {
+        Some(e) => {
+          let _ = self.expr(e)
+          ()
+        }
+        None => ()
+      }
+      self.br(lcond)
+      self.label(n.brk_label)
+    }
+    NDo => {
+      let lbody = self.fresh_label("do.body")
+      self.br(lbody)
+      self.label(lbody)
+      self.stmt(n.then_.unwrap())
+      self.label(n.cont_label)
+      let v = self.cond(n.cond.unwrap())
+      self.emit_term("br i1 \{v}, label %\{lbody}, label %\{n.brk_label}")
+      self.label(n.brk_label)
+    }
+    NSwitch => {
+      let c = n.cond.unwrap()
+      let ct = c.t()
+      let v = self.expr(c)
+      let ty = ct.llty()
+      let bits = ct.bits()
+      let dflt = match n.default_case {
+        Some(d) => d.label
+        None => n.brk_label
+      }
+      let entries = []
+      let seen : Map[Int64, Bool] = {}
+      // large ranges become compare chains ahead of the switch
+      for cs in n.cases {
+        let b = trunc_signed(cs.case_begin, bits)
+        let e = trunc_signed(cs.case_end, bits)
+        if e - b > 256L {
+          let lo = self.fresh()
+          let op = if ct.is_unsigned { "uge" } else { "sge" }
+          self.emit("\{lo} = icmp \{op} \{ty} \{v}, \{b}")
+          let hi = self.fresh()
+          let op2 = if ct.is_unsigned { "ule" } else { "sle" }
+          self.emit("\{hi} = icmp \{op2} \{ty} \{v}, \{e}")
+          let both = self.fresh()
+          self.emit("\{both} = and i1 \{lo}, \{hi}")
+          let nxt = self.fresh_label("sw.next")
+          self.emit_term("br i1 \{both}, label %\{cs.label}, label %\{nxt}")
+          self.label(nxt)
+        } else {
+          let mut x = b
+          while x <= e {
+            if !seen.contains(x) {
+              seen[x] = true
+              entries.push("\{ty} \{x}, label %\{cs.label}")
+            }
+            x += 1L
+          }
+        }
+      }
+      self.emit_term("switch \{ty} \{v}, label %\{dflt} [ \{entries.join(" ")} ]")
+      self.stmt(n.then_.unwrap())
+      self.label(n.brk_label)
+    }
+    NCase => {
+      self.label(n.label)
+      self.stmt(n.l())
+    }
+    NBlock => for s in n.body { self.stmt(s) }
+    NGoto => self.br(n.unique_label)
+    NGotoExpr => {
+      let v = self.expr(n.l())
+      self.emit_term("indirectbr ptr \{v}, [@@IBR@@]")
+    }
+    NLabel => {
+      self.label(n.unique_label)
+      self.stmt(n.l())
+    }
+    NReturn => {
+      self.gen_return(n.lhs)
+    }
+    NExprStmt => {
+      let _ = self.expr(n.l())
+      ()
+    }
+    NAsm => self.asm_stmt(n)
+    _ => {
+      let _ = self.expr(n)
+      ()
+    }
+  }
+}
+
+///|
+fn IRGen::gen_return(self : IRGen, e : Node?) -> Unit {
+  let f = self.cur_fn.unwrap()
+  let rt = f.ty.ret()
+  let lw = lower_sig(f.ty, [])
+  match e {
+    None => {
+      if lw.ret_ty == "void" {
+        self.emit_term("ret void")
+      } else {
+        self.emit_term("ret \{lw.ret_ty} zeroinitializer")
+      }
+      return
+    }
+    Some(x) => {
+      let v = self.expr(x)
+      match lw.ret_class {
+        AIgnore => self.emit_term("ret void")
+        ADirect => {
+          let v2 = self.cast_val(v, x.t(), rt)
+          self.emit_term("ret \{rt.llty()} \{v2}")
+        }
+        AMemory => {
+          self.memcpy(self.sret, v, rt.size, rt.align)
+          self.emit_term("ret void")
+        }
+        ACoerce(parts) => {
+          let vals = self.load_parts(v, parts, rt.size, rt.align.min(8))
+          if parts.length() == 1 {
+            self.emit_term("ret \{parts[0]} \{vals[0]}")
+          } else {
+            let sty = coerce_struct_ty(parts)
+            let a = self.fresh()
+            self.emit("\{a} = insertvalue \{sty} poison, \{parts[0]} \{vals[0]}, 0")
+            let b = self.fresh()
+            self.emit("\{b} = insertvalue \{sty} \{a}, \{parts[1]} \{vals[1]}, 1")
+            self.emit_term("ret \{sty} \{b}")
+          }
+        }
+      }
+    }
+  }
+}
+
+///|
+fn IRGen::function(self : IRGen, f : Obj) -> Unit {
+  self.fb = StringBuilder()
+  self.allocas = StringBuilder()
+  self.tmp = 0
+  self.terminated = false
+  self.cur_fn = Some(f)
+  self.cur_block = "body"
+  self.label_addr_taken = []
+  self.local_names.clear()
+  self.sret = ""
+  let fty = f.ty
+  let lw = lower_sig(fty, fty.params)
+  let ps = []
+  let prologue = StringBuilder()
+  if lw.sret {
+    self.sret = "%sret"
+    ps.push("ptr noalias sret([\{fty.ret().size} x i8]) align \{fty.ret().align.max(8)} %sret")
+  }
+  // allocas for all locals
+  let params_set : Map[String, Bool] = {}
+  for p in f.params {
+    params_set[p.llname] = true
+  }
+  for v in f.locals {
+    let n = self.lname(v)
+    let t = v.ty
+    let al = v.align.max(t.align).max(1)
+    if t.kind == TVLA {
+      self.allocas.write_string("  \{n} = alloca ptr, align 8\n")
+    } else if t.is_aggregate() || t.kind == TFunc || t.kind == TVoid {
+      self.allocas.write_string("  \{n} = alloca [\{t.size.max(1)} x i8], align \{al}\n")
+    } else {
+      self.allocas.write_string("  \{n} = alloca \{t.llty()}, align \{al}\n")
+    }
+  }
+  self.soa_params.clear()
+  self.soa_slots.clear()
+  if self.opts.soa_structs.length() > 0 && !self.opts.soa_disabled_fns.contains(f.llname) {
+    let (sps, diags) = soa_check(f, self.opts.soa_structs)
+    if diags.length() == 0 {
+      for sp in sps {
+        self.soa_params[sp.llname] = sp
+      }
+    }
+  }
+  for i, p in f.params {
+    let (t, c) = lw.params[i]
+    let slot = self.lname(p)
+    if self.soa_params.contains(p.llname) {
+      for k, m in p.ty.elem().members {
+        let fs = "%soa.\{i}.\{k}"
+        ps.push("ptr noalias %a\{i}.f\{k}")
+        self.allocas.write_string("  \{fs} = alloca ptr, align 8\n")
+        prologue.write_string("  store ptr %a\{i}.f\{k}, ptr \{fs}, align 8\n")
+        self.soa_slots[p.llname + "/" + m.name] = fs
+      }
+      continue
+    }
+    match c {
+      ADirect => {
+        let restrict = t.kind == TPtr && (t.is_restrict || self.opts.implicit_restrict)
+        let na = if restrict { " noalias" } else { "" }
+        ps.push("\{t.llty()}\{ext_attr(t)}\{na} %a\{i}")
+        prologue.write_string("  store \{t.llty()} %a\{i}, ptr \{slot}, align \{t.align.max(1)}\n")
+      }
+      ACoerce(parts) =>
+        for k, pt in parts {
+          ps.push("\{pt} %a\{i}.\{k}")
+          prologue.write_string(
+            "  %a\{i}.\{k}.p = getelementptr inbounds i8, ptr \{slot}, i64 \{k * 8}\n",
+          )
+          prologue.write_string("  store \{pt} %a\{i}.\{k}, ptr %a\{i}.\{k}.p, align 1\n")
+        }
+      AMemory => {
+        ps.push("ptr byval([\{t.size} x i8]) align \{t.align.max(8)} %a\{i}")
+        self.local_names[p.llname] = "%a\{i}"
+      }
+      AIgnore => ps.push("\{t.llty()} %a\{i}")
+    }
+  }
+  if fty.is_variadic {
+    ps.push("...")
+  }
+  self.stmt(f.body.unwrap())
+  if !self.terminated {
+    if f.name == "main" && lw.ret_ty == "i32" {
+      self.emit_term("ret i32 0")
+    } else if lw.ret_ty == "void" {
+      self.emit_term("ret void")
+    } else {
+      self.emit_term("ret \{lw.ret_ty} zeroinitializer")
+    }
+  }
+  let linkage = if f.is_gnu_inline_only {
+    "available_externally "
+  } else if f.is_static {
+    "internal "
+  } else if f.is_weak {
+    "weak "
+  } else {
+    ""
+  }
+  let ra = if lw.ret_class == ADirect { ext_attr(fty.ret()) } else { "" }
+  let mut attrs = "#0"
+  if f.is_noreturn {
+    attrs = attrs + " noreturn"
+  }
+  if f.is_inline {
+    attrs = attrs + " inlinehint"
+  }
+  let sec = if f.section != "" { " section \"\{f.section}\"" } else { "" }
+  let mut body = self.fb.to_string()
+  if body.contains("@@IBR@@") {
+    let ls = []
+    let seen : Map[String, Bool] = {}
+    for l in self.label_addr_taken {
+      if !seen.contains(l) {
+        seen[l] = true
+        ls.push("label %\{l}")
+      }
+    }
+    body = body.replace_all(old="@@IBR@@", new=ls.join(", "))
+  }
+  self.out.write_string(
+    "define \{linkage}\{ra} \{lw.ret_ty} @\{quote_name(f.llname)}(\{ps.join(", ")}) \{attrs}\{sec} {\n",
+  )
+  self.out.write_string("entry:\n")
+  self.out.write_string(self.allocas.to_string())
+  self.out.write_string(prologue.to_string())
+  self.out.write_string("  br label %body\nbody:\n")
+  self.out.write_string(body)
+  self.out.write_string("}\n\n")
+  self.cur_fn = None
+}
+
+///|
+/// Generate a textual LLVM module for a parsed translation unit.
+pub fn gen_module(globals : Array[Obj], toplevel_asm : Array[String], opts : GenOptions) -> String {
+  let g = IRGen::new(opts)
+  // Merge duplicates (the parser already merges redeclarations; be safe).
+  let objs : Array[Obj] = []
+  let seen : Map[String, Int] = {}
+  for o in globals {
+    match seen.get(o.llname) {
+      Some(i) => {
+        let prev = objs[i]
+        if !prev.is_definition && o.is_definition {
+          objs[i] = o
+        } else if prev.is_function && prev.body is None && o.body is Some(_) {
+          objs[i] = o
+        }
+      }
+      None => {
+        seen[o.llname] = objs.length()
+        objs.push(o)
+      }
+    }
+  }
+  for o in objs {
+    g.by_llname[o.llname] = o
+  }
+  if opts.const_globals {
+    for o in never_written_globals(objs) {
+      g.const_set[o.llname] = true
+    }
+  }
+  g.out.write_string("; ModuleID = '\{opts.module_name}'\n")
+  g.out.write_string(
+    "target datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\n",
+  )
+  g.out.write_string("target triple = \"x86_64-pc-linux-gnu\"\n\n")
+  for a in toplevel_asm {
+    g.out.write_string("module asm \"\{llvm_string_escape(a)}\"\n")
+  }
+  // functions first (so that references are known), then data
+  let fn_out = StringBuilder()
+  let used = []
+  for o in objs {
+    if o.is_function && o.body is Some(_) && o.alias_of == "" {
+      g.defined[o.llname] = true
+    } else if !o.is_function && o.is_definition {
+      g.defined[o.llname] = true
+    }
+  }
+  let saved = g.out.to_string()
+  g.out.reset()
+  for o in objs {
+    if o.is_function && o.body is Some(_) && o.alias_of == "" {
+      g.function(o)
+      if o.is_constructor {
+        g.ctors.push(o.llname)
+      }
+      if o.is_destructor {
+        g.dtors.push(o.llname)
+      }
+      if o.is_used {
+        used.push(o.llname)
+      }
+    }
+  }
+  fn_out.write_string(g.out.to_string())
+  g.out.reset()
+  g.out.write_string(saved)
+  // data
+  for o in objs {
+    if o.is_function {
+      continue
+    }
+    if !o.is_definition && !g.mutable_refs.contains(o.llname) {
+      continue
+    }
+    if o.alias_of != "" || o.is_definition || g.mutable_refs.contains(o.llname) {
+      g.emit_global(o)
+    }
+    if o.is_used && o.is_static {
+      used.push(o.llname)
+    }
+  }
+  // function aliases
+  for o in objs {
+    if o.is_function && o.alias_of != "" {
+      g.out.write_string("@\{quote_name(o.llname)} = alias i8, ptr @\{quote_name(o.alias_of)}\n")
+      g.defined[o.llname] = true
+    }
+  }
+  g.out.write_string("\n")
+  g.out.write_string(fn_out.to_string())
+  // declarations for referenced but undefined functions
+  let declared : Map[String, Bool] = {}
+  for o in objs {
+    if o.is_function && !g.defined.contains(o.llname) && g.mutable_refs.contains(o.llname) {
+      let wk = if o.is_weak { "extern_weak " } else { "" }
+      g.out.write_string("declare \{wk}\{g.fn_decl_sig(o)} #0\n")
+      declared[o.llname] = true
+    }
+  }
+  for name, decl in g.intrinsics {
+    if !declared.contains(name) && !g.defined.contains(name) {
+      g.out.write_string(decl + "\n")
+    }
+  }
+  if g.ctors.length() > 0 {
+    let es = g.ctors.map(c => "{ i32, ptr, ptr } { i32 65535, ptr @\{quote_name(c)}, ptr null }")
+    g.out.write_string(
+      "@llvm.global_ctors = appending global [\{es.length()} x { i32, ptr, ptr }] [\{es.join(", ")}]\n",
+    )
+  }
+  if g.dtors.length() > 0 {
+    let es = g.dtors.map(c => "{ i32, ptr, ptr } { i32 65535, ptr @\{quote_name(c)}, ptr null }")
+    g.out.write_string(
+      "@llvm.global_dtors = appending global [\{es.length()} x { i32, ptr, ptr }] [\{es.join(", ")}]\n",
+    )
+  }
+  if used.length() > 0 {
+    let es = used.map(u => "ptr @\{quote_name(u)}")
+    g.out.write_string(
+      "@llvm.used = appending global [\{es.length()} x ptr] [\{es.join(", ")}], section \"llvm.metadata\"\n",
+    )
+  }
+  g.out.write_string(
+    "\nattributes #0 = { nounwind uwtable \"frame-pointer\"=\"none\" }\nattributes #1 = { returns_twice }\n",
+  )
+  g.out.to_string()
+}
