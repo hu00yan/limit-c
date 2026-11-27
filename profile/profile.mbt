@@ -45,7 +45,7 @@ pub struct Profile {
 ///|
 pub let known_opt_flags : Array[String] = [
   "polly", "hot-cold-split", "split-machine-functions", "fast-math", "field-reorder",
-  "stoke-apply",
+  "stoke-apply", "field-split",
 ]
 
 ///|

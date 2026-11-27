@@ -390,7 +390,9 @@ pub fn gen_module(globals : Array[Obj], toplevel_asm : Array[String], opts : Gen
     }
   }
   g.any_restricted = objs.iter().any(o => o.is_function && o.is_restricted)
-  if g.any_restricted && opts.restricted_soa {
+  if opts.field_split {
+    g.gsoa = gsoa_candidates(objs, field_split=true)
+  } else if g.any_restricted && opts.restricted_soa {
     g.gsoa = gsoa_candidates(objs)
   }
   g.out.write_string("; ModuleID = '\{opts.module_name}'\n")
@@ -534,25 +536,28 @@ pub fn gen_module(globals : Array[Obj], toplevel_asm : Array[String], opts : Gen
 /// Emit an internal array of structs as one array per scalar leaf.
 fn IRGen::emit_gsoa(self : IRGen, c : GSoa) -> Unit {
   let o = c.obj
-  for leaf in c.leaves {
-    let (off, t) = leaf
-    let sz = t.size
-    let total = sz * c.n
-    let init = if !o.has_init || o.init_data.length() == 0 || all_zero(o.init_data) {
+  let zero = !o.has_init || o.init_data.length() == 0 || all_zero(o.init_data)
+  for grp in c.groups {
+    let (sfx, stride, parts) = grp
+    let total = stride * c.n
+    let init = if zero {
       "zeroinitializer"
     } else {
       let b : Array[Byte] = Array::make(total, b'\x00')
       for i in 0..<c.n {
-        for k in 0..<sz {
-          let src = i * c.stride + off + k
-          if src < o.init_data.length() {
-            b[i * sz + k] = o.init_data[src]
+        for p in parts {
+          let (src, dst, sz) = p
+          for k in 0..<sz {
+            let si = i * c.stride + src + k
+            if si < o.init_data.length() {
+              b[i * stride + dst + k] = o.init_data[si]
+            }
           }
         }
       }
       escape_bytes(Bytes::from_array(b), 0, total)
     }
-    let name = "@" + quote_name(o.llname + ".soa." + off.to_string())
+    let name = "@" + quote_name(o.llname + sfx)
     self.out.write_string("\{name} = internal global [\{total} x i8] \{init}, align 64\n")
   }
 }

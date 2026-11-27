@@ -20,6 +20,7 @@ pub(all) struct GenOptions {
   mut restricted_file : Bool // profile [restricted].files matched this file
   mut restricted_fns : Array[String] // profile [restricted].functions
   mut restricted_soa : Bool // SoA for internal arrays used only by restricted code
+  mut field_split : Bool // opt.field-split: hot/cold split of internal struct arrays (any code)
 }
 
 ///|
@@ -42,6 +43,7 @@ pub fn GenOptions::default() -> GenOptions {
     restricted_file: false,
     restricted_fns: [],
     restricted_soa: true,
+    field_split: false,
   }
 }
 

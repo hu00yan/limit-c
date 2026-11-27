@@ -206,10 +206,103 @@ pub struct GSoa {
   n : Int // elements
   stride : Int // sizeof(struct)
   leaves : Array[(Int, CType)] // (byte offset in struct, scalar type)
+  // where each leaf lives: leaf offset -> (array suffix, element stride, offset in element)
+  place : Map[Int, (String, Int, Int)]
+  // arrays to emit: (suffix, element stride, [(src offset, dst offset, size)])
+  groups : Array[(String, Int, Array[(Int, Int, Int)])]
 }
 
 ///|
-fn soa_leaves(t : CType, base : Int, out : Array[(Int, CType)]) -> Bool {
+fn full_soa(c : GSoa) -> GSoa {
+  let place = {}
+  let groups = []
+  for l in c.leaves {
+    let sfx = ".soa." + l.0.to_string()
+    place[l.0] = (sfx, l.1.size, 0)
+    groups.push((sfx, l.1.size, [(l.0, 0, l.1.size)]))
+  }
+  { ..c, place, groups }
+}
+
+///|
+/// Hot/cold split: hot leaves get their own arrays (SoA), the cold leaves stay
+/// together in one packed "cold" array of structs.
+fn hot_cold(c : GSoa, weight : Map[Int, Double]) -> GSoa {
+  let mut mx = 0.0
+  for l in c.leaves {
+    mx = mx.max(weight.get(l.0).unwrap_or(0.0))
+  }
+  let place = {}
+  let groups = []
+  let cold = []
+  let mut coff = 0
+  let mut calign = 1
+  for l in c.leaves {
+    let w = weight.get(l.0).unwrap_or(0.0)
+    if mx > 0.0 && w >= mx * 0.1 {
+      let sfx = ".soa." + l.0.to_string()
+      place[l.0] = (sfx, l.1.size, 0)
+      groups.push((sfx, l.1.size, [(l.0, 0, l.1.size)]))
+    } else {
+      let a = l.1.align.max(1)
+      coff = (coff + a - 1) / a * a
+      cold.push((l.0, coff, l.1.size))
+      coff += l.1.size
+      calign = calign.max(a)
+    }
+  }
+  if cold.length() > 0 {
+    let cstride = (coff + calign - 1) / calign * calign
+    for x in cold {
+      place[x.0] = (".cold", cstride, x.1)
+    }
+    groups.push((".cold", cstride, cold))
+  }
+  { ..c, place, groups }
+}
+
+///|
+/// Static profile of leaf accesses: each access weighs 8^loop-depth.
+fn leaf_weights(globals : Array[Obj], c : GSoa, cands : Map[String, GSoa]) -> Map[Int, Double] {
+  let w : Map[Int, Double] = {}
+  fn go(n : Node?, depth : Int) -> Unit {
+    match n {
+      None => ()
+      Some(x) => {
+        match gsoa_match(x, cands) {
+          Some((g, off, _)) =>
+            if g.obj.llname == c.obj.llname {
+              w[off] = w.get(off).unwrap_or(0.0) + (8.0).pow(depth.min(4).to_double())
+            }
+          None => ()
+        }
+        let d2 = if x.kind == NFor || x.kind == NDo { depth + 1 } else { depth }
+        go(x.lhs, depth)
+        go(x.rhs, depth)
+        go(x.cond, d2)
+        go(x.then_, d2)
+        go(x.els, depth)
+        go(x.init, depth)
+        go(x.inc, d2)
+        for b in x.body {
+          go(Some(b), d2)
+        }
+        for a in x.args {
+          go(Some(a), depth)
+        }
+      }
+    }
+  }
+  for g in globals {
+    if g.is_function && g.body is Some(_) {
+      go(g.body, 0)
+    }
+  }
+  w
+}
+
+///|
+fn soa_leaves(t : CType, base : Int, out : Array[(Int, CType)], arrays? : Bool = false) -> Bool {
   if t.is_packed || t.is_flexible {
     return false
   }
@@ -218,9 +311,12 @@ fn soa_leaves(t : CType, base : Int, out : Array[(Int, CType)]) -> Bool {
       return false
     }
     if m.ty.kind == TStruct {
-      if !soa_leaves(m.ty, base + m.offset, out) {
+      if !soa_leaves(m.ty, base + m.offset, out, arrays~) {
         return false
       }
+    } else if arrays && m.ty.kind == TArray && m.ty.size > 0 {
+      // opaque blob leaf (field-split mode only; moved as a whole)
+      out.push((base + m.offset, m.ty))
     } else if m.ty.is_aggregate() || m.ty.kind == TUnion || m.ty.kind == TLDouble {
       return false
     } else {
@@ -233,9 +329,26 @@ fn soa_leaves(t : CType, base : Int, out : Array[(Int, CType)]) -> Bool {
 ///|
 /// `a[i].f.g` / `a->f` on a candidate array => (array obj, leaf offset, index).
 fn gsoa_match(n : Node, cands : Map[String, GSoa]) -> (GSoa, Int, Node?)? {
-  if n.kind != NMember || n.t().is_aggregate() || n.member.unwrap().is_bitfield {
+  if n.kind != NMember || n.member.unwrap().is_bitfield {
     return None
   }
+  if n.t().is_aggregate() && n.t().kind != TArray {
+    return None
+  }
+  match gsoa_match_raw(n, cands) {
+    Some((c, off, ix)) as r =>
+      if c.leaves.iter().any(l => l.0 == off && l.1.kind == n.t().kind) {
+        let _ = ix
+        r
+      } else {
+        None
+      }
+    None => None
+  }
+}
+
+///|
+fn gsoa_match_raw(n : Node, cands : Map[String, GSoa]) -> (GSoa, Int, Node?)? {
   let mut off = n.member.unwrap().offset
   let mut e = n.l()
   while e.kind == NMember {
@@ -276,15 +389,22 @@ fn gsoa_match(n : Node, cands : Map[String, GSoa]) -> (GSoa, Int, Node?)? {
 ///|
 /// Static arrays of structs that are only touched by restricted functions,
 /// only through a[i].field(.field)* scalar accesses.
-pub fn gsoa_candidates(globals : Array[Obj]) -> Map[String, GSoa] {
+pub fn gsoa_candidates(globals : Array[Obj], field_split? : Bool = false) -> Map[String, GSoa] {
   let cands : Map[String, GSoa] = {}
   for g in globals {
     if !g.is_function && g.is_definition && g.is_static && !g.is_tls && g.section == "" &&
       g.ty.kind == TArray && g.ty.elem().kind == TStruct && g.rels.length() == 0 &&
       g.ty.array_len > 1 {
       let leaves = []
-      if soa_leaves(g.ty.elem(), 0, leaves) {
-        cands[g.llname] = { obj: g, n: g.ty.array_len, stride: g.ty.elem().size, leaves }
+      if soa_leaves(g.ty.elem(), 0, leaves, arrays=field_split) {
+        cands[g.llname] = {
+          obj: g,
+          n: g.ty.array_len,
+          stride: g.ty.elem().size,
+          leaves,
+          place: {},
+          groups: [],
+        }
       }
     }
   }
@@ -310,7 +430,7 @@ pub fn gsoa_candidates(globals : Array[Obj]) -> Map[String, GSoa] {
         match n.obj {
           Some(o) => if cands.contains(o.llname) {
             uses[o.llname] = uses.get(o.llname).unwrap_or(0) + 1
-            if !g.is_restricted {
+            if !g.is_restricted && !field_split {
               bad[o.llname] = true
             }
           }
@@ -326,7 +446,7 @@ pub fn gsoa_candidates(globals : Array[Obj]) -> Map[String, GSoa] {
       eprint("[gsoa] \{c.obj.name}: uses=\{u} matched=\{matched.get(k).unwrap_or(0)} bad=\{bad.contains(k)}\n")
     }
     if u > 0 && u == matched.get(k).unwrap_or(0) && !bad.contains(k) {
-      out[k] = c
+      out[k] = if field_split { hot_cold(c, leaf_weights(globals, c, cands)) } else { full_soa(c) }
     }
   }
   out

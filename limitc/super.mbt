@@ -2,7 +2,8 @@
 // is semantics-preserving, in one switch.
 //
 //   always: -O3, whole-program LTO, MLGO inliner, Polly, z3 superoptimizer,
-//           hot/cold splitting, restricted-mode optimisations (per file/fn)
+//           hot/cold function splitting, hot/cold field splitting of internal
+//           static struct arrays, restricted-mode optimisations (per file/fn)
 //   if safe: closed-world internalisation (executable link, only sources as
 //           inputs, no -shared / -rdynamic / export-dynamic)
 //   if a profile exists: instrumented PGO (./limitc-profile/ or
@@ -24,7 +25,8 @@ fn Driver::apply_super(d : Driver) -> Unit {
   d.superopt = true
   d.x.polly = true
   d.x.hot_cold = true
-  notes.push("O3+LTO, MLGO inliner, Polly, z3 superopt, hot/cold split")
+  d.field_split = true
+  notes.push("O3+LTO, MLGO inliner, Polly, z3 superopt, hot/cold function split, hot/cold field split of internal arrays")
   // closed world only when nothing outside this link can reference our symbols
   let has_obj = d.inputs.iter().any(f => has_ext(f, [".o", ".a", ".so"]) || f.contains(".so."))
   let exports = d.link_args.iter().any(a => a == "-rdynamic" || a == "-shared" ||

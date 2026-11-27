@@ -123,14 +123,15 @@ fn IRGen::addr(self : IRGen, n : Node) -> String {
       if self.gsoa.length() > 0 {
         match gsoa_match(n, self.gsoa) {
           Some((c, off, idx)) => {
-            let (_, lt) = c.leaves.filter(l => l.0 == off)[0]
-            let base = "@" + quote_name(c.obj.llname + ".soa." + off.to_string())
+            let (sfx, stride, inoff) = c.place[off]
+            let arr = "@" + quote_name(c.obj.llname + sfx)
+            let base = if inoff == 0 { arr } else { self.gep(arr, inoff.to_string()) }
             match idx {
               None => return base
               Some(ix) => {
                 let iv = self.cast_val(self.expr(ix), ix.t(), ty_long())
                 let o = self.fresh()
-                self.emit("\{o} = mul nsw i64 \{iv}, \{lt.size}")
+                self.emit("\{o} = mul nsw i64 \{iv}, \{stride}")
                 return self.gep(base, o)
               }
             }

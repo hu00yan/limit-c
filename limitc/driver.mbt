@@ -26,6 +26,7 @@ struct Driver {
   mut mlgo : Bool
   mut closed_world : Bool
   mut osuper : Bool
+  mut field_split : Bool
   mut stoke : Bool
   mut pic : Bool
   mut cpu : String
@@ -115,6 +116,7 @@ fn parse_args(args : Array[String]) -> Driver {
     mlgo: false,
     closed_world: false,
     osuper: false,
+    field_split: false,
     stoke: false,
     pic: true,
     cpu: "native",
@@ -159,6 +161,7 @@ fn parse_args(args : Array[String]) -> Driver {
       "--superopt" => d.superopt = true
       "--mlgo" => d.mlgo = true
       "--closed-world" => d.closed_world = true
+      "--field-split" => d.field_split = true
       "--stoke" => d.stoke = true
       "-o" => {
         d.output = take(i)
@@ -320,6 +323,7 @@ fn Driver::frontend_opts(d : Driver, prof : @profile.Profile) -> @cfront.Fronten
   g.wrapv = d.wrapv
   prof.apply_gen(g)
   g.field_reorder = prof.opt_flag("field-reorder")
+  g.field_split = prof.opt_flag("field-split") || d.field_split
   g.fp_flags = if d.x.fast_math {
     "fast"
   } else if d.x.fp_contract || prof.opt_flag("stoke-apply") {
