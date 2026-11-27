@@ -19,10 +19,11 @@ for mode in debug release; do
   export LIMITC=$R/_build/native/$mode/build/limitc/limitc.exe; echo "-- $mode"
   bash tests/run_ctest.sh | tail -1
   for t in san/run_san pgo/run_pgo pgo/periodic_autofdo bolt/run_bolt opt/run_opt mixed/run_mixed \
-           restricted/run_restricted restricted/run_ext fieldsplit/run_fieldsplit propeller/run_propeller; do
+           restricted/run_restricted restricted/run_ext fieldsplit/run_fieldsplit propeller/run_propeller neg/run_neg; do
     bash tests/$t.sh 2>&1 | tail -1
   done
   [ -d bench-src/kphp-kdb ] && bash tests/kphp/run_kphp.sh | tail -1 || echo "kphp: skipped (sh scripts/fetch-bench-sources.sh)"
+  bash tests/bench/run_diff.sh
 done
 unset LIMITC
 step "release build"; bash scripts/build-release.sh | tail -3; cat release-out/SHA256SUMS
