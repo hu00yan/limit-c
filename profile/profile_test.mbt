@@ -77,3 +77,20 @@ test "restricted files and globs" {
   assert_true(glob_match("hot.c", "/x/y/hot.c"))
   assert_false(glob_match("hot.c", "/x/y/cold.c"))
 }
+
+///|
+test "restricted-mode extension rules have levels" {
+  let p = Profile::parse(
+    (
+      #|[rules]
+      #|no-recursion = "error"
+      #|no-function-pointers = "warn"
+      #|no-global-writes = "off"
+    ),
+  )
+  assert_eq(p.level("no-recursion"), Error)
+  assert_eq(p.level("no-function-pointers"), Warn)
+  assert_eq(p.level("no-global-writes"), Off)
+  assert_eq(p.level("no-varargs"), Off)
+  assert_eq(p.level("no-volatile-setjmp"), Off)
+}

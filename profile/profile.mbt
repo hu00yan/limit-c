@@ -24,7 +24,8 @@ pub fn Level::parse(s : String) -> Level? {
 
 ///|
 pub let known_rules : Array[String] = [
-  "no-pointer-aliasing", "soa", "arena-only", "const-globals", "closed-world",
+  "no-pointer-aliasing", "soa", "arena-only", "const-globals", "closed-world", "no-recursion",
+  "no-function-pointers", "no-volatile-setjmp", "no-varargs", "no-global-writes",
 ]
 
 ///|
@@ -257,6 +258,13 @@ pub fn Profile::lint(
     report(na, ds)
     if ds.length() > 0 && na == Warn {
       g.implicit_restrict = false
+    }
+  }
+  // restricted-mode extensions (checked on restricted functions only)
+  for r in @cfront.restricted_ext_rules {
+    let lv = self.level(r)
+    if lv != Off {
+      report(lv, @cfront.lint_restricted_ext(globals, r))
     }
   }
   let am = self.level("arena-only")

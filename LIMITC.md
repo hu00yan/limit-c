@@ -152,6 +152,65 @@ Tests (`tests/restricted/run_restricted.sh`):
   example:
   `bad.c:6: error: [restricted/no-alias] 'v' reaches two pointer parameters of restricted function 'add' (its parameters are declared non-aliasing; #pragma limitc restricted at bad.c:3)`.
 
+### Extension rules (opt-in, `off` / `warn` / `error`)
+
+Five more restrictions are implemented as profile rules. They are off by
+default and apply only to restricted functions:
+
+```toml
+[rules]
+no-recursion = "error"          # also: "warn", "off"
+no-function-pointers = "error"
+no-volatile-setjmp = "warn"
+no-varargs = "error"
+no-global-writes = "warn"
+```
+
+`warn` reports and compiles; `error` fails the build. Tests:
+`tests/restricted/run_ext.sh` (every rule at `warn` with exact diagnostic
+counts, no false positives on clean or unrestricted code, `error` failing
+the build, clean code passing all five at `error`) and a profile unit test.
+Today these rules are **checks only**: they make a promise visible and
+enforced; the optimisations in the table below are what they make
+possible, and only the ones marked "LLVM already" happen without more work.
+
+All restrictions considered, with what each one unlocks and an honest
+estimate of its value:
+
+| restriction | status | what the compiler gets | estimated value |
+|---|---|---|---|
+| no dynamic memory | implemented (core rule) | static footprint; SoA layout of internal data | high (1.5–1.9× gcc measured, together with the rows below) |
+| no aliasing between pointer parameters | implemented (core) | `noalias` → vectorisation, load/store reordering | high in loops over arrays |
+| no type punning | implemented (core) | strict TBAA even with `-fno-strict-aliasing` | medium |
+| no integer→pointer casts | implemented (core) | layout changes are safe | enabler for SoA |
+| no inline asm | implemented (core) | every access analysable | enabler |
+| **no recursion** | implemented (`no-recursion`) | acyclic call graph → static worst-case stack bound, no stack-overflow checks needed, every callee can be inlined | high for embedded/real-time and for proving memory bounds; ~0 % speed by itself |
+| **no function pointers** | implemented (`no-function-pointers`) | closed call graph: exact call-graph facts for the other rules, no indirect-branch cost, devirtualisation | medium: small speed gain (indirect calls are rare in kernels), large gain in what can be proved |
+| **no volatile / setjmp / longjmp** | implemented (`no-volatile-setjmp`) | all loads/stores may be merged, reordered or removed; no abnormal control-flow edges | low for speed (LLVM already handles code without them well); high for verification simplicity |
+| **no varargs** | implemented (`no-varargs`) | every call has a fixed signature → specialisation, cheaper calls | low |
+| **no writes to mutable global state** | implemented (`no-global-writes`) | function reads only its arguments and globals → calls can be CSE'd, hoisted out of loops, run in parallel (`memory(read)` once external calls are also known) | medium–high for parallelisation; small for single-thread speed |
+| const by default | proposal | every unannotated pointer/global is read-only unless marked `mut` → `readonly`/`noalias` everywhere | medium, but it is a source-language change (needs a new keyword or attribute) |
+| no reliance on signed overflow | proposal: compile with UBSan trap in debug, no `-fwrapv` | loop induction variables can be widened, trip counts computed | low: standard C already makes overflow UB, LLVM already exploits it (LLVM already) |
+| bounded loops (trip count known or bounded by a constant/parameter) | proposal | worst-case execution time, full unrolling, exact Polly modelling | high for real-time/verification; medium for speed; checking it needs a small loop analysis (affine induction variable + constant or parameter bound) |
+| pointer arithmetic only within arrays (indices instead of free pointers) | proposal | bounds can be checked or proved per access; every access is `base[i]` → exact dependence analysis | medium–high; overlaps with SoA (already requires `a[i].f`) |
+| fixed-size arrays only (sizes known at compile time) | partly (VLAs are already banned) | exact footprints, static allocation of everything, exact Polly models | medium; strongest together with bounded loops |
+
+**Who would write restricted C?** Honestly, few people would write a
+whole program in it, and nobody should have to. The realistic users are
+the ones who already write C under rules like these and get nothing from
+the compiler for it: embedded and safety-critical teams (MISRA C and
+JPL's "Power of Ten" already ban recursion, dynamic memory after
+initialisation, function pointers and unbounded loops), game-engine and
+simulation programmers with hand-made SoA data, and numeric/ML kernel
+authors who write `restrict` everywhere by hand. For them the pragma is a
+cheap deal: mark the 5 % of files that are the hot kernels, keep ordinary
+C everywhere else, and get either a guarantee (stack bound, no aliasing)
+or speed (SoA, `noalias`) for rules they already follow. I would use it in
+exactly that way: for the inner loops of a simulation, an inference
+kernel or a parser's hot path, not for application code. Code generated
+by other tools (ML compilers, DSLs) is the other natural source, because a
+generator can promise these properties for free.
+
 ## Profile (`limitc.toml`)
 
 ```toml
