@@ -12,7 +12,7 @@ for f in "$root"/ctest/*.c "$root"/ctest2/*.c; do
   [ -f "$root/runtime.c" ] && grep -q "runtime\|print_int\|printi" "$f" 2>/dev/null && rt="$root/runtime.c"
   if ! gcc -w -O0 "$f" $rt -o "$out/$n.gcc" -lm >/dev/null 2>&1; then continue; fi
   exp=$(timeout 10 "$out/$n.gcc" 2>&1; echo "rc=$?")
-  if timeout 60 "$L" "$f" $rt -o "$out/$n" >"$out/$n.log" 2>&1; then
+  if timeout 60 "$L" $LIMITC_FLAGS "$f" $rt -o "$out/$n" >"$out/$n.log" 2>&1; then
     got=$(timeout 10 "$out/$n" 2>&1; echo "rc=$?")
     if [ "$exp" == "$got" ]; then pass=$((pass+1)); continue; fi
     echo "--- expected" >>"$out/$n.log"; echo "$exp" >>"$out/$n.log"; echo "--- got" >>"$out/$n.log"; echo "$got" >>"$out/$n.log"

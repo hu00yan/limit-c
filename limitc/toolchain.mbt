@@ -1,0 +1,399 @@
+// Sanitizers, PGO (instrumented + sample/AutoFDO), linker selection, BOLT.
+// Decisions are made here in MoonBit; LLVM passes run in-process through the
+// C API. External programs used: the system linker driver (cc), llvm-profdata
+// (merging .profraw), llvm-bolt/perf2bolt (post-link, no C API exists).
+
+///|
+pub(all) struct Ext {
+  mut debug : Bool
+  sanitize : Array[String] // address thread memory undefined
+  mut san_abort : Bool
+  mut prof_gen : Bool
+  mut prof_gen_dir : String
+  mut prof_use : String
+  mut sample_use : String
+  mut fuse_ld : String
+  mut bolt : String // "" | "instrument" | "<fdata path>"
+  mut bolt_train : String // command line run against the instrumented binary
+  mut hot_cold : Bool
+  mut split_machine_fns : Bool
+  mut regalloc_ml : Bool
+  mut polly : Bool
+  mut fast_math : Bool
+  mut cl : Array[String]
+}
+
+///|
+fn Ext::new() -> Ext {
+  {
+    debug: false,
+    sanitize: [],
+    san_abort: false,
+    prof_gen: false,
+    prof_gen_dir: "",
+    prof_use: "",
+    sample_use: "",
+    fuse_ld: "",
+    bolt: "",
+    bolt_train: "",
+    hot_cold: false,
+    split_machine_fns: false,
+    regalloc_ml: false,
+    polly: false,
+    fast_math: false,
+    cl: [],
+  }
+}
+
+///|
+/// Returns true when `a` was a toolchain flag.
+fn Ext::parse(x : Ext, a : String) -> Bool {
+  if a == "-g" || a == "-g1" || a == "-g2" || a == "-g3" || a == "-gline-tables-only" {
+    x.debug = true
+  } else if a.has_prefix("-fsanitize=") {
+    for s in a.view(start_offset=11).to_string().split(",") {
+      let s = s.to_string()
+      let s = if s == "ub" { "undefined" } else { s }
+      if !["address", "thread", "memory", "undefined"].contains(s) {
+        @cfront.die("unsupported sanitizer '\{s}' (address, thread, memory, undefined)")
+      }
+      if !x.sanitize.contains(s) {
+        x.sanitize.push(s)
+      }
+    }
+  } else if a == "-fno-sanitize-recover" || a == "-fno-sanitize-recover=all" {
+    x.san_abort = true
+  } else if a == "-fprofile-generate" || a == "-fprofile-instr-generate" {
+    x.prof_gen = true
+  } else if a.has_prefix("-fprofile-generate=") || a.has_prefix("-fprofile-instr-generate=") {
+    x.prof_gen = true
+    x.prof_gen_dir = a.view(start_offset=a.find("=").unwrap() + 1).to_string()
+  } else if a.has_prefix("-fprofile-use=") || a.has_prefix("-fprofile-instr-use=") {
+    x.prof_use = a.view(start_offset=a.find("=").unwrap() + 1).to_string()
+  } else if a == "-fprofile-use" {
+    x.prof_use = "default.profdata"
+  } else if a.has_prefix("-fprofile-sample-use=") || a.has_prefix("-fauto-profile=") {
+    x.sample_use = a.view(start_offset=a.find("=").unwrap() + 1).to_string()
+    x.debug = true
+  } else if a.has_prefix("-fuse-ld=") {
+    x.fuse_ld = a.view(start_offset=9).to_string()
+  } else if a == "--bolt-instrument" {
+    x.bolt = "instrument"
+  } else if a.has_prefix("--bolt-profile=") {
+    x.bolt = a.view(start_offset=15).to_string()
+  } else if a.has_prefix("--bolt-train=") {
+    x.bolt = "train"
+    x.bolt_train = a.view(start_offset=13).to_string()
+  } else if a == "--hot-cold-split" {
+    x.hot_cold = true
+  } else if a == "-fsplit-machine-functions" {
+    x.split_machine_fns = true
+  } else if a == "--mlgo-regalloc" {
+    x.regalloc_ml = true
+  } else if a == "--polly" {
+    x.polly = true
+  } else if a == "-ffast-math" || a == "-ffp-contract=fast" {
+    x.fast_math = true
+  } else if a.has_prefix("-mllvm=") {
+    x.cl.push(a.view(start_offset=7).to_string())
+  } else {
+    return false
+  }
+  true
+}
+
+///|
+fn llvm_bindir() -> String {
+  match @env.get_env_var("LIMITC_LLVM_BIN") {
+    Some(p) => p
+    None => {
+      let b = limitc_root() + "/libexec"
+      if @fs.path_exists(b + "/llvm-profdata") {
+        b
+      } else {
+        "/usr/lib/llvm-19/bin"
+      }
+    }
+  }
+}
+
+///|
+fn limitc_root() -> String {
+  match @env.get_env_var("LIMITC_ROOT") {
+    Some(r) => r
+    None => "/workspace/limit-c-mbtcc"
+  }
+}
+
+///|
+/// compiler-rt runtime directory: bundled next to limitc, else system LLVM 19.
+fn rt_dir() -> String {
+  match @env.get_env_var("LIMITC_RT") {
+    Some(p) => p
+    None => {
+      let b = limitc_root() + "/lib/rt"
+      if @fs.path_exists(b + "/libclang_rt.builtins-x86_64.a") {
+        b
+      } else {
+        "/usr/lib/llvm-19/lib/clang/19/lib/linux"
+      }
+    }
+  }
+}
+
+///|
+/// LLVM cl::opt settings derived from the flags (applied once, before passes).
+fn Ext::cl_options(x : Ext) -> Array[String] {
+  let o = x.cl.copy()
+  if x.prof_use != "" {
+    o.push("-pgo-test-profile-file=" + x.prof_use)
+  }
+  if x.sample_use != "" {
+    o.push("-sample-profile-file=" + x.sample_use)
+  }
+  if x.hot_cold {
+    o.push("-hot-cold-split=true")
+  }
+  if x.split_machine_fns {
+    o.push("-split-machine-functions")
+  }
+  if x.regalloc_ml {
+    o.push("-regalloc-enable-advisor=release")
+  }
+  o
+}
+
+///|
+/// Wrap the optimisation pipeline with instrumentation / profile passes.
+fn Ext::pipeline(x : Ext, base : String, opt : Int) -> String {
+  let pre = []
+  if x.prof_gen {
+    pre.push("pgo-instr-gen")
+  }
+  if x.prof_use != "" {
+    pre.push("pgo-instr-use")
+  }
+  if x.sample_use != "" {
+    pre.push("sample-profile")
+  }
+  let post = []
+  if x.prof_gen {
+    post.push("instrprof")
+  }
+  if x.sanitize.contains("address") {
+    post.push("asan")
+  }
+  if x.sanitize.contains("thread") {
+    post.push("tsan-module,function(tsan)")
+  }
+  if x.sanitize.contains("memory") {
+    post.push("msan<eager-checks>")
+  }
+  if post.length() > 0 && opt > 0 {
+    // clean up after instrumentation, as clang's OptimizerLast does
+    post.push("function(instcombine<no-verify-fixpoint>,simplifycfg)")
+  }
+  let all = pre.copy()
+  all.push(base)
+  for p in post {
+    all.push(p)
+  }
+  all.join(",")
+}
+
+///|
+fn Ext::instrument_attrs(x : Ext, m : @llvm.Module) -> Unit {
+  if x.sanitize.contains("address") {
+    m.add_fn_attr("sanitize_address") |> ignore
+  }
+  if x.sanitize.contains("thread") {
+    m.add_fn_attr("sanitize_thread") |> ignore
+  }
+  if x.sanitize.contains("memory") {
+    m.add_fn_attr("sanitize_memory") |> ignore
+  }
+  if x.sanitize.length() > 0 || x.debug {
+    m.remove_fn_attr("frame-pointer")
+    m.add_fn_attr("frame-pointer", value="all") |> ignore
+  }
+  if x.sample_use != "" {
+    m.add_fn_attr("use-sample-profile") |> ignore
+  }
+  if x.fast_math {
+    for k in ["unsafe-fp-math", "no-signed-zeros-fp-math", "no-nans-fp-math", "no-infs-fp-math"] {
+      m.add_fn_attr(k, value="true") |> ignore
+    }
+  }
+}
+
+///|
+fn first_existing(cands : Array[String]) -> String? {
+  for c in cands {
+    if @fs.path_exists(c) {
+      return Some(c)
+    }
+  }
+  None
+}
+
+///|
+/// Pick the linker: explicit -fuse-ld, else the fastest available
+/// (mold > lld > gold > bfd).
+fn Ext::linker_flag(x : Ext) -> String {
+  if x.fuse_ld == "bfd" || x.fuse_ld == "default" {
+    return ""
+  }
+  if x.fuse_ld != "" {
+    return "-fuse-ld=" + x.fuse_ld
+  }
+  if first_existing(["/usr/bin/mold", "/usr/local/bin/mold", limitc_root() + "/libexec/mold"]) is Some(p) {
+    return if p.has_prefix("/usr/bin") { "-fuse-ld=mold" } else { "--ld-path=" + p }
+  }
+  if first_existing(["/usr/bin/ld.lld"]) is Some(_) {
+    return "-fuse-ld=lld"
+  }
+  if first_existing(["/usr/bin/ld.gold"]) is Some(_) {
+    return "-fuse-ld=gold"
+  }
+  ""
+}
+
+///|
+fn rt_archive(name : String, syms : Bool) -> Array[String] {
+  let a = rt_dir() + "/libclang_rt.\{name}-x86_64.a"
+  let r = ["-Wl,--whole-archive", a, "-Wl,--no-whole-archive"]
+  if syms && @fs.path_exists(a + ".syms") {
+    r.push("-Wl,--dynamic-list=" + a + ".syms")
+  }
+  r
+}
+
+///|
+fn Ext::link_args(x : Ext, any_cxx : Bool) -> Array[String] {
+  let r = []
+  let lf = x.linker_flag()
+  if lf != "" {
+    r.push(lf)
+  }
+  let mut san = false
+  if x.sanitize.contains("address") {
+    for s in rt_archive("asan_static", false) {
+      r.push(s)
+    }
+    for s in rt_archive("asan", true) {
+      r.push(s)
+    }
+    if any_cxx {
+      for s in rt_archive("asan_cxx", true) {
+        r.push(s)
+      }
+    }
+    san = true
+  } else if x.sanitize.contains("thread") {
+    for s in rt_archive("tsan", true) {
+      r.push(s)
+    }
+    if any_cxx {
+      for s in rt_archive("tsan_cxx", true) {
+        r.push(s)
+      }
+    }
+    san = true
+  } else if x.sanitize.contains("memory") {
+    for s in rt_archive("msan", true) {
+      r.push(s)
+    }
+    if any_cxx {
+      for s in rt_archive("msan_cxx", true) {
+        r.push(s)
+      }
+    }
+    san = true
+  }
+  // asan/tsan/msan runtimes contain the UBSan handlers already
+  if x.sanitize.contains("undefined") && !san {
+    for s in rt_archive("ubsan_standalone", true) {
+      r.push(s)
+    }
+    if any_cxx {
+      for s in rt_archive("ubsan_standalone_cxx", true) {
+        r.push(s)
+      }
+    }
+    san = true
+  }
+  if san {
+    for l in ["-Wl,--no-as-needed", "-lpthread", "-lrt", "-lm", "-ldl", "-lresolv"] {
+      r.push(l)
+    }
+  }
+  if x.prof_gen {
+    r.push(rt_dir() + "/libclang_rt.profile-x86_64.a")
+    r.push("-Wl,-u,__llvm_profile_runtime")
+  }
+  if x.bolt != "" {
+    r.push("-Wl,--emit-relocs")
+  }
+  r
+}
+
+///|
+/// IR for -fprofile-generate=DIR: default raw-profile path.
+fn Ext::profile_name_ir(x : Ext) -> String {
+  if !x.prof_gen || x.prof_gen_dir == "" {
+    return ""
+  }
+  let p = x.prof_gen_dir + "/default_%m.profraw"
+  let n = @utf8.encode(p).length() + 1
+  "@__llvm_profile_filename = weak hidden constant [\{n} x i8] c\"\{p}\\00\"\n"
+}
+
+///|
+fn run_cmd(d : Driver, cmd : String) -> Int {
+  if d.verbose {
+    @cfront.eprint("[limitc] $ \{cmd}\n")
+  }
+  @llvm.system(cmd)
+}
+
+///|
+/// Post-link BOLT stage.
+fn Ext::post_link(x : Ext, d : Driver, out : String) -> Unit raise @llvm.LLVMError {
+  if x.bolt == "" {
+    return
+  }
+  let bolt = llvm_bindir() + "/llvm-bolt"
+  let q = shell_quote(out)
+  let opts = "-reorder-blocks=ext-tsp -reorder-functions=cdsort -split-functions -split-all-cold -split-eh -dyno-stats -icf=1 -use-gnu-stack"
+  let t0 = @llvm.now_ns()
+  if x.bolt == "instrument" {
+    let fd = out + ".fdata"
+    if run_cmd(d, "\{bolt} \{q} -instrument -instrumentation-file=\{shell_quote(fd)} -instrumentation-file-append-pid=0 -o \{q}.inst >/dev/null && mv \{q}.inst \{q}") != 0 {
+      raise @llvm.LLVMError("llvm-bolt -instrument failed")
+    }
+    @cfront.eprint("[limitc] bolt: instrumented \{out}; run it, then relink with --bolt-profile=\{fd}\n")
+  } else {
+    let fd = if x.bolt == "train" {
+      // instrument a copy, run the training command against it, then optimise
+      let inst = out + ".bolt-inst"
+      let fd = out + ".fdata"
+      let _ = run_cmd(d, "rm -f \{shell_quote(fd)}")
+      if run_cmd(d, "\{bolt} \{q} -instrument -instrumentation-file=\{shell_quote(fd)} -o \{shell_quote(inst)} >/dev/null") != 0 {
+        raise @llvm.LLVMError("llvm-bolt -instrument failed")
+      }
+      let cmd = x.bolt_train.replace_all(old="{}", new=shell_quote(inst))
+      if run_cmd(d, cmd + " >/dev/null") != 0 {
+        raise @llvm.LLVMError("bolt training command failed: \{cmd}")
+      }
+      let _ = run_cmd(d, "rm -f \{shell_quote(inst)}")
+      fd
+    } else {
+      x.bolt
+    }
+    let quiet = if d.verbose { "" } else { " >/dev/null 2>&1" }
+    if run_cmd(d, "\{bolt} \{q} -data=\{shell_quote(fd)} \{opts} -o \{q}.bolt\{quiet} && mv \{q}.bolt \{q}") != 0 {
+      raise @llvm.LLVMError("llvm-bolt optimisation failed")
+    }
+  }
+  timed(d, "bolt", t0)
+}

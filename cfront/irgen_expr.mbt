@@ -409,6 +409,7 @@ fn IRGen::num(self : IRGen, n : Node) -> String {
 
 ///|
 fn IRGen::expr(self : IRGen, n : Node) -> String {
+  self.at(n.tok)
   let t = match n.ty {
     Some(t) => t
     None => {
@@ -648,6 +649,21 @@ fn IRGen::binary(self : IRGen, n : Node) -> String {
     " nsw"
   } else {
     ""
+  }
+  if self.opts.ubsan && t.is_integer() {
+    match n.kind {
+      NAdd | NSub | NMul if nsw != "" => {
+        let o = match n.kind {
+          NAdd => "add"
+          NSub => "sub"
+          _ => "mul"
+        }
+        return self.ub_arith(n, o, t, a, b)
+      }
+      NDiv | NMod => self.ub_divrem(n, t, a, b, !u)
+      NShl | NShr => self.ub_shift(n, t, a, b)
+      _ => ()
+    }
   }
   let op = match n.kind {
     NAdd => "add" + nsw

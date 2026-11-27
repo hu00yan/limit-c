@@ -164,3 +164,42 @@ MOONBIT_FFI_EXPORT int lc_internalize(LLVMModuleRef m, moonbit_bytes_t keep_csv)
   }
   return n;
 }
+
+/* ---- function attributes on every defined function (sanitizers, frame pointers) ---- */
+MOONBIT_FFI_EXPORT int lc_fn_attr_all(LLVMModuleRef m, moonbit_bytes_t key, moonbit_bytes_t val) {
+  LLVMContextRef c = LLVMGetModuleContext(m);
+  const char *k = (const char *)key, *v = (const char *)val;
+  int n = 0;
+  for (LLVMValueRef f = LLVMGetFirstFunction(m); f; f = LLVMGetNextFunction(f)) {
+    if (LLVMIsDeclaration(f)) continue;
+    LLVMAttributeRef a;
+    if (v[0]) a = LLVMCreateStringAttribute(c, k, strlen(k), v, strlen(v));
+    else {
+      unsigned kind = LLVMGetEnumAttributeKindForName(k, strlen(k));
+      if (!kind) return -1;
+      a = LLVMCreateEnumAttribute(c, kind, 0);
+    }
+    LLVMAddAttributeAtIndex(f, LLVMAttributeFunctionIndex, a);
+    n++;
+  }
+  return n;
+}
+MOONBIT_FFI_EXPORT void lc_fn_attr_remove_all(LLVMModuleRef m, moonbit_bytes_t key) {
+  const char *k = (const char *)key;
+  for (LLVMValueRef f = LLVMGetFirstFunction(m); f; f = LLVMGetNextFunction(f))
+    LLVMRemoveStringAttributeAtIndex(f, LLVMAttributeFunctionIndex, k, strlen(k));
+}
+
+/* ---- LLVM cl::opt settings (pgo profile file, sample profile, regalloc advisor ...)
+   Arguments are separated by '\n'. Must be called before the first pass run. ---- */
+#include <llvm-c/Support.h>
+MOONBIT_FFI_EXPORT void lc_cl_options(moonbit_bytes_t joined) {
+  static int done = 0;
+  if (done) return;
+  done = 1;
+  char *s = strdup((const char *)joined);
+  const char *argv[64]; int argc = 0;
+  argv[argc++] = "limitc";
+  for (char *p = strtok(s, "\n"); p && argc < 63; p = strtok(NULL, "\n")) argv[argc++] = p;
+  LLVMParseCommandLineOptions(argc, argv, "limitc");
+}

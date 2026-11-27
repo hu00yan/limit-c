@@ -280,3 +280,34 @@ pub fn Module::to_text(self : Module) -> String {
 pub fn Module::internalize(self : Module, keep : Array[String]) -> Int {
   lc_internalize(self, cstr("," + keep.join(",") + ","))
 }
+
+///|
+#borrow(m, key, value)
+extern "C" fn lc_fn_attr_all(m : Module, key : Bytes, value : Bytes) -> Int = "lc_fn_attr_all"
+
+///|
+#borrow(m, key)
+extern "C" fn lc_fn_attr_remove_all(m : Module, key : Bytes) = "lc_fn_attr_remove_all"
+
+///|
+#borrow(joined)
+extern "C" fn lc_cl_options(joined : Bytes) = "lc_cl_options"
+
+///|
+/// Add an enum attribute (value = "") or a string attribute to every defined function.
+pub fn Module::add_fn_attr(self : Module, key : String, value? : String = "") -> Int {
+  lc_fn_attr_all(self, cstr(key), cstr(value))
+}
+
+///|
+pub fn Module::remove_fn_attr(self : Module, key : String) -> Unit {
+  lc_fn_attr_remove_all(self, cstr(key))
+}
+
+///|
+/// Set LLVM command-line options (once per process), e.g. "-pgo-test-profile-file=x".
+pub fn set_cl_options(opts : Array[String]) -> Unit {
+  if opts.length() > 0 {
+    lc_cl_options(cstr(opts.join("\n")))
+  }
+}

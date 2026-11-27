@@ -159,7 +159,7 @@ fn Parser::skip(self : Parser, s : String) -> Unit {
 ///|
 fn Parser::new_unique_name(self : Parser) -> String {
   self.unique += 1
-  ".L..\{self.unique}"
+  "__lc.anon.\{self.unique}"
 }
 
 ///|

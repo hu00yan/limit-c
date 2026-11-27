@@ -154,7 +154,7 @@ pub fn never_written_globals(globals : Array[Obj]) -> Array[Obj] {
   let out = []
   for g in globals {
     if !g.is_function && g.is_definition && !g.is_extern && !g.ty.is_const &&
-      !g.llname.has_prefix(".L..") && !written.contains(g.llname) && !g.is_tls {
+      !g.llname.has_prefix("__lc.anon.") && !written.contains(g.llname) && !g.is_tls {
       out.push(g)
     }
   }

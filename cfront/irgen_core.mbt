@@ -10,6 +10,10 @@ pub(all) struct GenOptions {
   mut const_globals : Bool // profile: never-written globals become constant
   mut wrapv : Bool // -fwrapv / -fno-strict-overflow: no nsw on signed arithmetic
   soa_disabled_fns : Map[String, Bool] // functions where the linter refused SoA
+  mut debug_lines : Bool // -g / sanitizers / AutoFDO: DWARF line tables
+  mut ubsan : Bool // -fsanitize=undefined: overflow / div / shift checks
+  mut ubsan_abort : Bool // -fno-sanitize-recover
+  mut comp_dir : String
 }
 
 ///|
@@ -22,6 +26,10 @@ pub fn GenOptions::default() -> GenOptions {
     const_globals: false,
     wrapv: false,
     soa_disabled_fns: {},
+    debug_lines: false,
+    ubsan: false,
+    ubsan_abort: false,
+    comp_dir: ".",
   }
 }
 
@@ -48,6 +56,18 @@ struct IRGen {
   soa_params : Map[String, Obj]
   soa_slots : Map[String, String] // "param.llname/field" -> alloca
   const_set : Map[String, Bool]
+  // debug line info
+  mut cur_line : Int
+  mut cur_col : Int
+  mut cur_sp : Int
+  mut cur_fn_file : Int
+  md : StringBuilder
+  mut md_next : Int
+  loc_cache : Map[String, Int]
+  dfiles : Map[String, Int]
+  ub_globals : StringBuilder
+  mut ub_next : Int
+  ub_types : Map[String, String]
 }
 
 ///|
@@ -73,6 +93,17 @@ fn IRGen::new(opts : GenOptions) -> IRGen {
     soa_params: {},
     soa_slots: {},
     const_set: {},
+    cur_line: 0,
+    cur_col: 0,
+    cur_sp: -1,
+    cur_fn_file: -1,
+    md: StringBuilder(),
+    md_next: 10,
+    loc_cache: {},
+    dfiles: {},
+    ub_globals: StringBuilder(),
+    ub_next: 0,
+    ub_types: {},
   }
 }
 
@@ -98,7 +129,58 @@ fn IRGen::emit(self : IRGen, s : String) -> Unit {
   }
   self.fb.write_string("  ")
   self.fb.write_string(s)
+  if self.cur_sp >= 0 {
+    self.fb.write_string(", !dbg !\{self.dbg_loc()}")
+  }
   self.fb.write_char('\n')
+}
+
+///|
+fn IRGen::new_md(self : IRGen, body : String) -> Int {
+  let id = self.md_next
+  self.md_next += 1
+  self.md.write_string("!\{id} = \{body}\n")
+  id
+}
+
+///|
+fn IRGen::dbg_file(self : IRGen, name : String) -> Int {
+  match self.dfiles.get(name) {
+    Some(i) => i
+    None => {
+      let i = self.new_md(
+        "!DIFile(filename: \"\{llvm_string_escape(name)}\", directory: \"\{llvm_string_escape(self.opts.comp_dir)}\")",
+      )
+      self.dfiles[name] = i
+      i
+    }
+  }
+}
+
+///|
+fn IRGen::dbg_loc(self : IRGen) -> Int {
+  let key = "\{self.cur_sp}:\{self.cur_line}"
+  match self.loc_cache.get(key) {
+    Some(i) => i
+    None => {
+      let i = self.new_md("!DILocation(line: \{self.cur_line}, column: 1, scope: !\{self.cur_sp})")
+      self.loc_cache[key] = i
+      i
+    }
+  }
+}
+
+///|
+fn IRGen::at(self : IRGen, t : Token) -> Unit {
+  if self.cur_sp >= 0 {
+    let tk = match t.origin {
+      Some(o) => o
+      None => t
+    }
+    if tk.line > 0 && tk.file.idx == self.cur_fn_file {
+      self.cur_line = tk.line
+    }
+  }
 }
 
 ///|
@@ -560,7 +642,7 @@ fn IRGen::emit_global(self : IRGen, o : Obj) -> Unit {
   } else {
     ""
   }
-  if o.llname.has_prefix(".L..") {
+  if o.llname.has_prefix("__lc.anon.") {
     linkage = "private unnamed_addr "
   }
   let kind = if o.is_const_data || self.const_set.contains(o.llname) {

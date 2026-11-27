@@ -2,6 +2,7 @@
 
 ///|
 fn IRGen::stmt(self : IRGen, n : Node) -> Unit {
+  self.at(n.tok)
   match n.kind {
     NIf => {
       let c = self.cond(n.cond.unwrap())
@@ -196,6 +197,17 @@ fn IRGen::function(self : IRGen, f : Obj) -> Unit {
   let fty = f.ty
   let lw = lower_sig(fty, fty.params)
   let ps = []
+  self.cur_sp = -1
+  if self.opts.debug_lines {
+    let file = self.dbg_file(f.tok.file.name)
+    let line = f.tok.line.max(1)
+    let lnk = if f.is_static { "DISPFlagLocalToUnit | " } else { "" }
+    self.cur_sp = self.new_md(
+      "distinct !DISubprogram(name: \"\{llvm_string_escape(f.name)}\", scope: !\{file}, file: !\{file}, line: \{line}, type: !3, scopeLine: \{line}, spFlags: \{lnk}DISPFlagDefinition | DISPFlagOptimized, unit: !1)",
+    )
+    self.cur_fn_file = f.tok.file.idx
+    self.cur_line = line
+  }
   let prologue = StringBuilder()
   if lw.sret {
     self.sret = "%sret"
@@ -294,6 +306,8 @@ fn IRGen::function(self : IRGen, f : Obj) -> Unit {
     attrs = attrs + " inlinehint"
   }
   let sec = if f.section != "" { " section \"\{f.section}\"" } else { "" }
+  let sec = if self.cur_sp >= 0 { sec + " !dbg !\{self.cur_sp}" } else { sec }
+  self.cur_sp = -1
   let mut body = self.fb.to_string()
   if body.contains("@@IBR@@") {
     let ls = []
@@ -433,6 +447,7 @@ pub fn gen_module(globals : Array[Obj], toplevel_asm : Array[String], opts : Gen
       g.out.write_string(decl + "\n")
     }
   }
+  g.ub_emit_globals()
   if g.ctors.length() > 0 {
     let es = g.ctors.map(c => "{ i32, ptr, ptr } { i32 65535, ptr @\{quote_name(c)}, ptr null }")
     g.out.write_string(
@@ -454,5 +469,15 @@ pub fn gen_module(globals : Array[Obj], toplevel_asm : Array[String], opts : Gen
   g.out.write_string(
     "\nattributes #0 = { nounwind uwtable \"frame-pointer\"=\"none\" }\nattributes #1 = { returns_twice }\n",
   )
+  if opts.debug_lines {
+    let f = g.dbg_file(opts.module_name)
+    g.out.write_string("\n!llvm.dbg.cu = !{!1}\n!llvm.module.flags = !{!4, !5}\n")
+    g.out.write_string(
+      "!1 = distinct !DICompileUnit(language: DW_LANG_C11, file: !\{f}, producer: \"limitc\", isOptimized: true, runtimeVersion: 0, emissionKind: LineTablesOnly)\n",
+    )
+    g.out.write_string("!2 = !{}\n!3 = !DISubroutineType(types: !2)\n")
+    g.out.write_string("!4 = !{i32 7, !\"Dwarf Version\", i32 5}\n!5 = !{i32 2, !\"Debug Info Version\", i32 3}\n")
+    g.out.write_string(g.md.to_string())
+  }
   g.out.to_string()
 }

@@ -28,6 +28,7 @@ struct Driver {
   mut stoke : Bool
   mut pic : Bool
   mut cpu : String
+  x : Ext
 }
 
 ///|
@@ -111,6 +112,7 @@ fn parse_args(args : Array[String]) -> Driver {
     stoke: false,
     pic: true,
     cpu: "native",
+    x: Ext::new(),
   }
   let mut i = 1
   let n = args.length()
@@ -125,6 +127,13 @@ fn parse_args(args : Array[String]) -> Driver {
 
   while i < n {
     let a = args[i]
+    if d.x.parse(a) {
+      if a.has_prefix("-fsanitize") || a.has_prefix("-g") || a.has_prefix("-fprofile") {
+        d.cxx_args.push(a)
+      }
+      i += 1
+      continue
+    }
     match a {
       "-h" | "--help" => {
         usage()
@@ -281,6 +290,10 @@ fn Driver::frontend_opts(d : Driver, prof : @profile.Profile) -> @cfront.Fronten
     incs.push(s)
   }
   let g = @cfront.GenOptions::default()
+  g.debug_lines = d.x.debug || d.x.sanitize.length() > 0 || d.x.sample_use != ""
+  g.ubsan = d.x.sanitize.contains("undefined")
+  g.ubsan_abort = d.x.san_abort
+  g.comp_dir = @env.current_dir().unwrap_or(".")
   g.common_symbols = d.common
   g.wrapv = d.wrapv
   prof.apply_gen(g)
@@ -405,8 +418,10 @@ fn Driver::optimize(
     timed(d, "mlgo advisor", t0)
   }
   let t0 = @llvm.now_ns()
-  m.run_passes(opt_pipeline(d), tm)
-  timed(d, "optimize (\{opt_pipeline(d)})", t0)
+  d.x.instrument_attrs(m)
+  let pipe = d.x.pipeline(opt_pipeline(d), d.opt)
+  m.run_passes(pipe, tm)
+  timed(d, "optimize (\{pipe})", t0)
   if d.superopt {
     let t1 = @llvm.now_ns()
     let (text, st) = @superopt.run(m.to_text())
@@ -529,6 +544,15 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
   if prof.mlgo_inliner != @profile.Off {
     d.mlgo = true
   }
+  if prof.pgo_profile != "" && d.x.prof_use == "" && d.x.sample_use == "" {
+    // .profdata from -fprofile-generate runs; .afdo/.prof = sample profile
+    if prof.pgo_profile.has_suffix(".profdata") {
+      d.x.prof_use = prof.pgo_profile
+    } else {
+      d.x.sample_use = prof.pgo_profile
+      d.x.debug = true
+    }
+  }
   if prof.level("closed-world") != @profile.Off {
     d.closed_world = true
   }
@@ -546,6 +570,7 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
     }
     return
   }
+  @llvm.set_cl_options(d.x.cl_options())
   let tm = @llvm.TargetMachine::host(opt=d.opt.min(3), cpu=d.cpu, features=if d.cpu == "native" { "native" } else { "" }, pic=d.pic)
   let ctx = @llvm.Context::new()
   if d.mode == "c" || d.mode == "S" {
@@ -593,6 +618,10 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
           Some(mm) => mm.link(m)
         }
       }
+      let pn = d.x.profile_name_ir()
+      if pn != "" {
+        main_m.unwrap().link(ctx.parse_ir(pn, "profname"))
+      }
       timed(d, "frontend+link all modules", t0)
       let m = d.optimize(ctx, main_m.unwrap(), tm, true)
       let o = tmp_path(".o")
@@ -622,6 +651,9 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
   for l in d.link_args {
     parts.push(shell_quote(l))
   }
+  for l in d.x.link_args(any_cxx) {
+    parts.push(l)
+  }
   parts.push("-lm")
   let t1 = @llvm.now_ns()
   let rc = @llvm.system(parts.join(" "))
@@ -632,6 +664,7 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
   if rc != 0 {
     raise @llvm.LLVMError("link failed")
   }
+  d.x.post_link(d, out)
 }
 
 ///|
