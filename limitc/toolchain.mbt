@@ -56,14 +56,20 @@ fn Ext::new() -> Ext {
 ///|
 /// Returns true when `a` was a toolchain flag.
 fn Ext::parse(x : Ext, a : String) -> Bool {
-  if a == "-g" || a == "-g1" || a == "-g2" || a == "-g3" || a == "-gline-tables-only" {
+  if a == "-g" ||
+    a == "-g1" ||
+    a == "-g2" ||
+    a == "-g3" ||
+    a == "-gline-tables-only" {
     x.debug = true
   } else if a.has_prefix("-fsanitize=") {
     for s in a.view(start_offset=11).to_string().split(",") {
       let s = s.to_string()
       let s = if s == "ub" { "undefined" } else { s }
       if !["address", "thread", "memory", "undefined"].contains(s) {
-        @cfront.die("unsupported sanitizer '\{s}' (address, thread, memory, undefined)")
+        @cfront.die(
+          "unsupported sanitizer '\{s}' (address, thread, memory, undefined)",
+        )
       }
       if !x.sanitize.contains(s) {
         x.sanitize.push(s)
@@ -73,14 +79,17 @@ fn Ext::parse(x : Ext, a : String) -> Bool {
     x.san_abort = true
   } else if a == "-fprofile-generate" || a == "-fprofile-instr-generate" {
     x.prof_gen = true
-  } else if a.has_prefix("-fprofile-generate=") || a.has_prefix("-fprofile-instr-generate=") {
+  } else if a.has_prefix("-fprofile-generate=") ||
+    a.has_prefix("-fprofile-instr-generate=") {
     x.prof_gen = true
     x.prof_gen_dir = a.view(start_offset=a.find("=").unwrap() + 1).to_string()
-  } else if a.has_prefix("-fprofile-use=") || a.has_prefix("-fprofile-instr-use=") {
+  } else if a.has_prefix("-fprofile-use=") ||
+    a.has_prefix("-fprofile-instr-use=") {
     x.prof_use = a.view(start_offset=a.find("=").unwrap() + 1).to_string()
   } else if a == "-fprofile-use" {
     x.prof_use = "default.profdata"
-  } else if a.has_prefix("-fprofile-sample-use=") || a.has_prefix("-fauto-profile=") {
+  } else if a.has_prefix("-fprofile-sample-use=") ||
+    a.has_prefix("-fauto-profile=") {
     x.sample_use = a.view(start_offset=a.find("=").unwrap() + 1).to_string()
     x.debug = true
   } else if a.has_prefix("-fuse-ld=") {
@@ -167,7 +176,8 @@ fn llvm_bindir() -> String {
     "/usr/bin",
   ]
   for c in cands {
-    if @fs.path_exists(c + "/llvm-symbolizer") || @fs.path_exists(c + "/llvm-bolt") {
+    if @fs.path_exists(c + "/llvm-symbolizer") ||
+      @fs.path_exists(c + "/llvm-bolt") {
       return c
     }
   }
@@ -264,9 +274,13 @@ fn Ext::cl_options(x : Ext) -> Array[String] {
 
 ///|
 /// PGO mode for the PassBuilder: (kind, file). Kinds as in lc_pb_run.
-fn Ext::pgo(x : Ext) -> (Int, String) {
+fn Ext::pgo(x : Ext) -> (Int32, String) {
   if x.prof_gen {
-    let p = if x.prof_gen_dir == "" { "default_%m.profraw" } else { x.prof_gen_dir + "/default_%m.profraw" }
+    let p = if x.prof_gen_dir == "" {
+      "default_%m.profraw"
+    } else {
+      x.prof_gen_dir + "/default_%m.profraw"
+    }
     (1, p)
   } else if x.prof_use != "" {
     (2, x.prof_use)
@@ -280,7 +294,7 @@ fn Ext::pgo(x : Ext) -> (Int, String) {
 ///|
 /// Append sanitizer instrumentation after the optimisation pipeline
 /// (clang's OptimizerLast position). PGO passes are placed by PGOOptions.
-fn Ext::pipeline(x : Ext, base : String, opt : Int) -> String {
+fn Ext::pipeline(x : Ext, base : String, opt : Int32) -> String {
   let post = []
   if x.sanitize.contains("address") {
     post.push("asan")
@@ -320,7 +334,10 @@ fn Ext::instrument_attrs(x : Ext, m : @llvm.Module) -> Unit {
     m.add_fn_attr("use-sample-profile") |> ignore
   }
   if x.fast_math {
-    for k in ["unsafe-fp-math", "no-signed-zeros-fp-math", "no-nans-fp-math", "no-infs-fp-math"] {
+    for
+      k in [
+        "unsafe-fp-math", "no-signed-zeros-fp-math", "no-nans-fp-math", "no-infs-fp-math",
+      ] {
       m.add_fn_attr(k, value="true") |> ignore
     }
   }
@@ -349,10 +366,23 @@ fn Ext::linker_flag(x : Ext) -> String {
   // BOLT cannot disassemble mold's PLT layout; fall back to lld/bfd there.
   // Propeller's symbol ordering needs lld (--symbol-ordering-file).
   if x.bolt != "" || x.symbol_order != "" || x.bb_sections != "" {
-    return if first_existing(["/usr/bin/ld.lld"]) is Some(_) { "-fuse-ld=lld" } else { "" }
+    return if first_existing(["/usr/bin/ld.lld"]) is Some(_) {
+      "-fuse-ld=lld"
+    } else {
+      ""
+    }
   }
-  if first_existing(["/usr/bin/mold", "/usr/local/bin/mold", limitc_root() + "/libexec/mold"]) is Some(p) {
-    return if p.has_prefix("/usr/bin") { "-fuse-ld=mold" } else { "--ld-path=" + p }
+  if first_existing([
+      "/usr/bin/mold",
+      "/usr/local/bin/mold",
+      limitc_root() + "/libexec/mold",
+    ])
+    is Some(p) {
+    return if p.has_prefix("/usr/bin") {
+      "-fuse-ld=mold"
+    } else {
+      "--ld-path=" + p
+    }
   }
   if first_existing(["/usr/bin/ld.lld"]) is Some(_) {
     return "-fuse-ld=lld"
@@ -382,7 +412,9 @@ fn Ext::link_args(x : Ext, any_cxx : Bool) -> Array[String] {
   }
   if x.symbol_order != "" {
     if lf != "-fuse-ld=lld" {
-      @cfront.die("--propeller-profile/--symbol-ordering-file needs lld (install lld-19)")
+      @cfront.die(
+        "--propeller-profile/--symbol-ordering-file needs lld (install lld-19)",
+      )
     }
     r.push("-Wl,--symbol-ordering-file=" + x.symbol_order)
     r.push("-Wl,--no-warn-symbol-ordering")
@@ -436,7 +468,10 @@ fn Ext::link_args(x : Ext, any_cxx : Bool) -> Array[String] {
     san = true
   }
   if san {
-    for l in ["-Wl,--no-as-needed", "-lpthread", "-lrt", "-lm", "-ldl", "-lresolv"] {
+    for
+      l in [
+        "-Wl,--no-as-needed", "-lpthread", "-lrt", "-lm", "-ldl", "-lresolv",
+      ] {
       r.push(l)
     }
   }
@@ -462,7 +497,7 @@ fn Ext::profile_name_ir(x : Ext) -> String {
 }
 
 ///|
-fn run_cmd(d : Driver, cmd : String) -> Int {
+fn run_cmd(d : Driver, cmd : String) -> Int32 {
   if d.verbose {
     @cfront.eprint("[limitc] $ \{cmd}\n")
   }
@@ -482,7 +517,11 @@ fn bolt_run_v(verbose : Bool, args : String) -> Bool {
   let skip : Array[String] = []
   for _ in 0..<8 {
     let log = "/tmp/limitc-bolt-\{@llvm.now_ns()}.log"
-    let sk = if skip.length() > 0 { " -skip-funcs=" + skip.join(",") } else { "" }
+    let sk = if skip.length() > 0 {
+      " -skip-funcs=" + skip.join(",")
+    } else {
+      ""
+    }
     let cmd = "\{bolt} \{args}\{sk} > \{log} 2>&1"
     if verbose {
       @cfront.eprint("[limitc] $ \{cmd}\n")
@@ -506,7 +545,10 @@ fn bolt_run_v(verbose : Bool, args : String) -> Bool {
         let rest = etext.view(start_offset=i + 12).to_string()
         let mut end = 0
         for c in rest {
-          if c == '(' || c == ' ' || c == '\n' || c == '.' && rest.view(start_offset=end).has_prefix(". ") {
+          if c == '(' ||
+            c == ' ' ||
+            c == '\n' ||
+            (c == '.' && rest.view(start_offset=end).has_prefix(". ")) {
             break
           }
           end += 1
@@ -529,7 +571,11 @@ fn bolt_run_v(verbose : Bool, args : String) -> Bool {
 
 ///|
 /// Post-link BOLT stage.
-fn Ext::post_link(x : Ext, d : Driver, out : String) -> Unit raise @llvm.LLVMError {
+fn Ext::post_link(
+  x : Ext,
+  d : Driver,
+  out : String,
+) -> Unit raise @llvm.LLVMError {
   if x.bolt == "" {
     return
   }
@@ -538,11 +584,16 @@ fn Ext::post_link(x : Ext, d : Driver, out : String) -> Unit raise @llvm.LLVMErr
   let t0 = @llvm.now_ns()
   if x.bolt == "instrument" {
     let fd = out + ".fdata"
-    if !bolt_run(d, "\{q} -instrument -instrumentation-file=\{shell_quote(fd)} -o \{q}.inst") ||
+    if !bolt_run(
+        d,
+        "\{q} -instrument -instrumentation-file=\{shell_quote(fd)} -o \{q}.inst",
+      ) ||
       run_cmd(d, "mv \{q}.inst \{q}") != 0 {
       raise @llvm.LLVMError("llvm-bolt -instrument failed")
     }
-    @cfront.eprint("[limitc] bolt: instrumented \{out}; run it, then relink with --bolt-profile=\{fd}\n")
+    @cfront.eprint(
+      "[limitc] bolt: instrumented \{out}; run it, then relink with --bolt-profile=\{fd}\n",
+    )
   } else {
     let fd = if x.bolt == "train" {
       // instrument a copy, run the training command against it, then optimise
@@ -555,11 +606,15 @@ fn Ext::post_link(x : Ext, d : Driver, out : String) -> Unit raise @llvm.LLVMErr
       let inst = abs + ".bolt-inst"
       let fd = abs + ".fdata"
       let _ = run_cmd(d, "rm -f \{shell_quote(fd)}")
-      if !bolt_run(d, "\{q} -instrument -instrumentation-file=\{shell_quote(fd)} -o \{shell_quote(inst)}") {
+      if !bolt_run(
+          d,
+          "\{q} -instrument -instrumentation-file=\{shell_quote(fd)} -o \{shell_quote(inst)}",
+        ) {
         raise @llvm.LLVMError("llvm-bolt -instrument failed")
       }
       let cmd = x.bolt_train.replace_all(old="{}", new=shell_quote(inst))
-      if run_cmd(d, "(" + cmd + ") >/dev/null 2>&1") != 0 && !@fs.path_exists(fd) {
+      if run_cmd(d, "(" + cmd + ") >/dev/null 2>&1") != 0 &&
+        !@fs.path_exists(fd) {
         raise @llvm.LLVMError("bolt training command failed: \{cmd}")
       }
       let _ = run_cmd(d, "rm -f \{shell_quote(inst)}")
@@ -621,27 +676,42 @@ fn perf2prof(args : Array[String]) -> Unit {
   }
   let bin = args[2]
   let data = args[3]
-  let out = if args.length() >= 6 && args[4] == "-o" { args[5] } else { "limitc.prof" }
+  let out = if args.length() >= 6 && args[4] == "-o" {
+    args[5]
+  } else {
+    "limitc.prof"
+  }
   let t = "/tmp/limitc-p2p-\{@llvm.now_ns()}"
   let q = shell_quote
-  if @llvm.system("perf script -i \{q(data)} -F ip,sym,symoff,dso > \{t}.script 2>/dev/null") != 0 {
+  if @llvm.system(
+      "perf script -i \{q(data)} -F ip,sym,symoff,dso > \{t}.script 2>/dev/null",
+    ) !=
+    0 {
     @cfront.die("perf script failed")
   }
   if @llvm.system("nm \{q(bin)} > \{t}.nm") != 0 {
     @cfront.die("nm failed")
   }
   let samples = @autofdo.parse_perf_script(read_text(t + ".script"), bin)
-  let counts = @autofdo.addresses(samples, @autofdo.parse_nm(read_text(t + ".nm")))
+  let counts = @autofdo.addresses(
+    samples,
+    @autofdo.parse_nm(read_text(t + ".nm")),
+  )
   let sb = StringBuilder()
   for a, _ in counts {
     sb.write_string("0x\{a.to_string(radix=16)}\n")
   }
   write_text(t + ".addrs", sb.to_string())
-  if @llvm.system("\{llvm_bindir()}/llvm-symbolizer --obj=\{q(bin)} --output-style=JSON --inlining < \{t}.addrs > \{t}.json") != 0 {
+  if @llvm.system(
+      "\{llvm_bindir()}/llvm-symbolizer --obj=\{q(bin)} --output-style=JSON --inlining < \{t}.addrs > \{t}.json",
+    ) !=
+    0 {
     @cfront.die("llvm-symbolizer failed")
   }
   let prof = @autofdo.to_text(@autofdo.build(read_text(t + ".json"), counts))
   write_text(out, prof)
   let _ = @llvm.system("rm -f \{t}.script \{t}.nm \{t}.addrs \{t}.json")
-  @cfront.eprint("[limitc] perf2prof: \{samples.length()} samples, \{counts.length()} addresses -> \{out}\n")
+  @cfront.eprint(
+    "[limitc] perf2prof: \{samples.length()} samples, \{counts.length()} addresses -> \{out}\n",
+  )
 }

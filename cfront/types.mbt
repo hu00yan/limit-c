@@ -26,32 +26,32 @@ pub enum TyKind {
 pub struct Member {
   mut ty : CType
   mut name : String
-  mut offset : Int
-  mut align : Int
+  mut offset : Int32
+  mut align : Int32
   mut is_bitfield : Bool
-  mut bit_offset : Int
-  mut bit_width : Int
+  mut bit_offset : Int32
+  mut bit_width : Int32
 }
 
 ///|
 pub struct CType {
   mut kind : TyKind
-  mut size : Int
-  mut align : Int
+  mut size : Int32
+  mut align : Int32
   mut is_unsigned : Bool
   mut is_const : Bool
   mut is_volatile : Bool
   mut is_restrict : Bool
   mut origin : CType?
   mut base : CType?
-  mut array_len : Int
+  mut array_len : Int32
   mut vla_len : Node?
   mut vla_size : Obj?
   mut members : Array[Member]
   mut is_flexible : Bool
   mut is_packed : Bool
   mut tag : String
-  mut uid : Int
+  mut uid : Int32
   mut return_ty : CType?
   mut params : Array[CType]
   mut param_names : Array[String]
@@ -60,10 +60,10 @@ pub struct CType {
 }
 
 ///|
-let ty_uid : Ref[Int] = { val: 0 }
+let ty_uid : Ref[Int32] = { val: 0, }
 
 ///|
-pub fn new_type(kind : TyKind, size : Int, align : Int) -> CType {
+pub fn new_type(kind : TyKind, size : Int32, align : Int32) -> CType {
   ty_uid.val += 1
   {
     kind,
@@ -94,7 +94,7 @@ pub fn new_type(kind : TyKind, size : Int, align : Int) -> CType {
 ///|
 pub fn CType::copy(self : CType) -> CType {
   ty_uid.val += 1
-  let c = { ..self, origin: Some(self), uid: ty_uid.val }
+  let c = { ..self, origin: Some(self), uid: ty_uid.val, }
   if (self.kind == TStruct || self.kind == TUnion) && self.size < 0 {
     incomplete_copies.push(c)
   }
@@ -220,7 +220,7 @@ pub fn pointer_to(base : CType) -> CType {
 }
 
 ///|
-pub fn array_of(base : CType, len : Int) -> CType {
+pub fn array_of(base : CType, len : Int32) -> CType {
   let t = new_type(TArray, base.size * len, base.align)
   t.base = Some(base)
   t.array_len = len
@@ -361,8 +361,7 @@ pub fn CType::llty(self : CType) -> String {
     TDouble => "double"
     TLDouble => "x86_fp80"
     TPtr | TFunc | TVLA => "ptr"
-    TArray =>
-      "[\{self.array_len.max(0)} x \{self.elem().llmem()}]"
+    TArray => "[\{self.array_len.max(0)} x \{self.elem().llmem()}]"
     TStruct | TUnion => "[\{self.size.max(0)} x i8]"
   }
 }
@@ -378,7 +377,7 @@ pub fn CType::llmem(self : CType) -> String {
 }
 
 ///|
-pub fn CType::bits(self : CType) -> Int {
+pub fn CType::bits(self : CType) -> Int32 {
   match self.kind {
     TBool | TChar => 8
     TShort => 16

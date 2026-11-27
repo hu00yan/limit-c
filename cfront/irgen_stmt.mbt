@@ -106,7 +106,9 @@ fn IRGen::stmt(self : IRGen, n : Node) -> Unit {
           }
         }
       }
-      self.emit_term("switch \{ty} \{v}, label %\{dflt} [ \{entries.join(" ")} ]")
+      self.emit_term(
+        "switch \{ty} \{v}, label %\{dflt} [ \{entries.join(" ")} ]",
+      )
       self.stmt(n.then_.unwrap())
       self.label(n.brk_label)
     }
@@ -114,7 +116,10 @@ fn IRGen::stmt(self : IRGen, n : Node) -> Unit {
       self.label(n.label)
       self.stmt(n.l())
     }
-    NBlock => for s in n.body { self.stmt(s) }
+    NBlock =>
+      for s in n.body {
+        self.stmt(s)
+      }
     NGoto => self.br(n.unique_label)
     NGotoExpr => {
       let v = self.expr(n.l())
@@ -124,9 +129,7 @@ fn IRGen::stmt(self : IRGen, n : Node) -> Unit {
       self.label(n.unique_label)
       self.stmt(n.l())
     }
-    NReturn => {
-      self.gen_return(n.lhs)
-    }
+    NReturn => self.gen_return(n.lhs)
     NExprStmt => {
       let _ = self.expr(n.l())
       ()
@@ -172,9 +175,13 @@ fn IRGen::gen_return(self : IRGen, e : Node?) -> Unit {
           } else {
             let sty = coerce_struct_ty(parts)
             let a = self.fresh()
-            self.emit("\{a} = insertvalue \{sty} poison, \{parts[0]} \{vals[0]}, 0")
+            self.emit(
+              "\{a} = insertvalue \{sty} poison, \{parts[0]} \{vals[0]}, 0",
+            )
             let b = self.fresh()
-            self.emit("\{b} = insertvalue \{sty} \{a}, \{parts[1]} \{vals[1]}, 1")
+            self.emit(
+              "\{b} = insertvalue \{sty} \{a}, \{parts[1]} \{vals[1]}, 1",
+            )
             self.emit_term("ret \{sty} \{b}")
           }
         }
@@ -225,7 +232,9 @@ fn IRGen::function(self : IRGen, f : Obj) -> Unit {
   let prologue = StringBuilder()
   if lw.sret {
     self.sret = "%sret"
-    ps.push("ptr noalias sret([\{fty.ret().size} x i8]) align \{fty.ret().align.max(8)} %sret")
+    ps.push(
+      "ptr noalias sret([\{fty.ret().size} x i8]) align \{fty.ret().align.max(8)} %sret",
+    )
   }
   // allocas for all locals
   let params_set : Map[String, Bool] = {}
@@ -239,14 +248,17 @@ fn IRGen::function(self : IRGen, f : Obj) -> Unit {
     if t.kind == TVLA {
       self.allocas.write_string("  \{n} = alloca ptr, align 8\n")
     } else if t.is_aggregate() || t.kind == TFunc || t.kind == TVoid {
-      self.allocas.write_string("  \{n} = alloca [\{t.size.max(1)} x i8], align \{al}\n")
+      self.allocas.write_string(
+        "  \{n} = alloca [\{t.size.max(1)} x i8], align \{al}\n",
+      )
     } else {
       self.allocas.write_string("  \{n} = alloca \{t.llty()}, align \{al}\n")
     }
   }
   self.soa_params.clear()
   self.soa_slots.clear()
-  if self.opts.soa_structs.length() > 0 && !self.opts.soa_disabled_fns.contains(f.llname) {
+  if self.opts.soa_structs.length() > 0 &&
+    !self.opts.soa_disabled_fns.contains(f.llname) {
     let (sps, diags) = soa_check(f, self.opts.soa_structs)
     if diags.length() == 0 {
       for sp in sps {
@@ -269,10 +281,13 @@ fn IRGen::function(self : IRGen, f : Obj) -> Unit {
     }
     match c {
       ADirect => {
-        let restrict = t.kind == TPtr && (t.is_restrict || self.opts.implicit_restrict || f.is_restricted)
+        let restrict = t.kind == TPtr &&
+          (t.is_restrict || self.opts.implicit_restrict || f.is_restricted)
         let na = if restrict { " noalias" } else { "" }
         ps.push("\{t.llty()}\{ext_attr(t)}\{na} %a\{i}")
-        prologue.write_string("  store \{t.llty()} %a\{i}, ptr \{slot}, align \{t.align.max(1)}\n")
+        prologue.write_string(
+          "  store \{t.llty()} %a\{i}, ptr \{slot}, align \{t.align.max(1)}\n",
+        )
       }
       ACoerce(parts) =>
         for k, pt in parts {
@@ -280,7 +295,9 @@ fn IRGen::function(self : IRGen, f : Obj) -> Unit {
           prologue.write_string(
             "  %a\{i}.\{k}.p = getelementptr inbounds i8, ptr \{slot}, i64 \{k * 8}\n",
           )
-          prologue.write_string("  store \{pt} %a\{i}.\{k}, ptr %a\{i}.\{k}.p, align 1\n")
+          prologue.write_string(
+            "  store \{pt} %a\{i}.\{k}, ptr %a\{i}.\{k}.p, align 1\n",
+          )
         }
       AMemory => {
         ps.push("ptr byval([\{t.size} x i8]) align \{t.align.max(8)} %a\{i}")
@@ -354,11 +371,15 @@ fn IRGen::function(self : IRGen, f : Obj) -> Unit {
 
 ///|
 /// Generate a textual LLVM module for a parsed translation unit.
-pub fn gen_module(globals : Array[Obj], toplevel_asm : Array[String], opts : GenOptions) -> String {
+pub fn gen_module(
+  globals : Array[Obj],
+  toplevel_asm : Array[String],
+  opts : GenOptions,
+) -> String {
   let g = IRGen::new(opts)
   // Merge duplicates (the parser already merges redeclarations; be safe).
   let objs : Array[Obj] = []
-  let seen : Map[String, Int] = {}
+  let seen : Map[String, Int32] = {}
   for o in globals {
     match seen.get(o.llname) {
       Some(i) => {
@@ -448,7 +469,9 @@ pub fn gen_module(globals : Array[Obj], toplevel_asm : Array[String], opts : Gen
     }
     if g.gsoa.get(o.llname) is Some(c) {
       g.emit_gsoa(c)
-    } else if o.alias_of != "" || o.is_definition || g.mutable_refs.contains(o.llname) {
+    } else if o.alias_of != "" ||
+      o.is_definition ||
+      g.mutable_refs.contains(o.llname) {
       g.emit_global(o)
     }
     if o.is_used && o.is_static {
@@ -458,7 +481,9 @@ pub fn gen_module(globals : Array[Obj], toplevel_asm : Array[String], opts : Gen
   // function aliases
   for o in objs {
     if o.is_function && o.alias_of != "" {
-      g.out.write_string("@\{quote_name(o.llname)} = alias i8, ptr @\{quote_name(o.alias_of)}\n")
+      g.out.write_string(
+        "@\{quote_name(o.llname)} = alias i8, ptr @\{quote_name(o.alias_of)}\n",
+      )
       g.defined[o.llname] = true
     }
   }
@@ -467,7 +492,9 @@ pub fn gen_module(globals : Array[Obj], toplevel_asm : Array[String], opts : Gen
   // declarations for referenced but undefined functions
   let declared : Map[String, Bool] = {}
   for o in objs {
-    if o.is_function && !g.defined.contains(o.llname) && g.mutable_refs.contains(o.llname) {
+    if o.is_function &&
+      !g.defined.contains(o.llname) &&
+      g.mutable_refs.contains(o.llname) {
       let wk = if o.is_weak { "extern_weak " } else { "" }
       g.out.write_string("declare \{wk}\{g.fn_decl_sig(o)} #0\n")
       declared[o.llname] = true
@@ -480,13 +507,17 @@ pub fn gen_module(globals : Array[Obj], toplevel_asm : Array[String], opts : Gen
   }
   g.ub_emit_globals()
   if g.ctors.length() > 0 {
-    let es = g.ctors.map(c => "{ i32, ptr, ptr } { i32 65535, ptr @\{quote_name(c)}, ptr null }")
+    let es = g.ctors.map(c => {
+      "{ i32, ptr, ptr } { i32 65535, ptr @\{quote_name(c)}, ptr null }"
+    })
     g.out.write_string(
       "@llvm.global_ctors = appending global [\{es.length()} x { i32, ptr, ptr }] [\{es.join(", ")}]\n",
     )
   }
   if g.dtors.length() > 0 {
-    let es = g.dtors.map(c => "{ i32, ptr, ptr } { i32 65535, ptr @\{quote_name(c)}, ptr null }")
+    let es = g.dtors.map(c => {
+      "{ i32, ptr, ptr } { i32 65535, ptr @\{quote_name(c)}, ptr null }"
+    })
     g.out.write_string(
       "@llvm.global_dtors = appending global [\{es.length()} x { i32, ptr, ptr }] [\{es.join(", ")}]\n",
     )
@@ -527,12 +558,16 @@ pub fn gen_module(globals : Array[Obj], toplevel_asm : Array[String], opts : Gen
   }
   if opts.debug_lines {
     let f = g.dbg_file(opts.module_name)
-    g.out.write_string("\n!llvm.dbg.cu = !{!1}\n!llvm.module.flags = !{!4, !5}\n")
+    g.out.write_string(
+      "\n!llvm.dbg.cu = !{!1}\n!llvm.module.flags = !{!4, !5}\n",
+    )
     g.out.write_string(
       "!1 = distinct !DICompileUnit(language: DW_LANG_C11, file: !\{f}, producer: \"limitc\", isOptimized: true, runtimeVersion: 0, emissionKind: FullDebug)\n",
     )
     g.out.write_string("!2 = !{}\n!3 = !DISubroutineType(types: !2)\n")
-    g.out.write_string("!4 = !{i32 7, !\"Dwarf Version\", i32 5}\n!5 = !{i32 2, !\"Debug Info Version\", i32 3}\n")
+    g.out.write_string(
+      "!4 = !{i32 7, !\"Dwarf Version\", i32 5}\n!5 = !{i32 2, !\"Debug Info Version\", i32 3}\n",
+    )
     g.out.write_string(g.md.to_string())
   }
   g.out.to_string()
@@ -564,6 +599,8 @@ fn IRGen::emit_gsoa(self : IRGen, c : GSoa) -> Unit {
       escape_bytes(Bytes::from_array(b), 0, total)
     }
     let name = "@" + quote_name(o.llname + sfx)
-    self.out.write_string("\{name} = internal global [\{total} x i8] \{init}, align 64\n")
+    self.out.write_string(
+      "\{name} = internal global [\{total} x i8] \{init}, align 64\n",
+    )
   }
 }

@@ -8,7 +8,7 @@ struct Driver {
   mut mode : String // "link" | "c" | "S" | "E"
   mut emit_llvm : Bool
   mut output : String
-  mut opt : Int
+  mut opt : Int32
   inputs : Array[String]
   includes : Array[String]
   defines : Array[String]
@@ -125,7 +125,7 @@ fn parse_args(args : Array[String]) -> Driver {
   }
   let mut i = 1
   let n = args.length()
-  fn take(i : Int) -> String {
+  fn take(i : Int32) -> String {
     if i + 1 < n {
       args[i + 1]
     } else {
@@ -137,7 +137,9 @@ fn parse_args(args : Array[String]) -> Driver {
   while i < n {
     let a = args[i]
     if d.x.parse(a) {
-      if a.has_prefix("-fsanitize") || a.has_prefix("-g") || a.has_prefix("-fprofile") {
+      if a.has_prefix("-fsanitize") ||
+        a.has_prefix("-g") ||
+        a.has_prefix("-fprofile") {
         d.cxx_args.push(a)
       }
       i += 1
@@ -154,7 +156,9 @@ fn parse_args(args : Array[String]) -> Driver {
       "--emit-llvm" | "-emit-llvm" => d.emit_llvm = true
       "-v" => d.verbose = true
       "--version" => {
-        println("limitc \{version} (MoonBit; system LLVM 19: \{@llvm.llvm_libdir()}) data: \{data_root()}; compiler-rt: \{rt_dir()}")
+        println(
+          "limitc \{version} (MoonBit; system LLVM 19: \{@llvm.llvm_libdir()}) data: \{data_root()}; compiler-rt: \{rt_dir()}",
+        )
         @cfront.exit_process(0)
       }
       "--no-lto" => d.lto = false
@@ -234,7 +238,9 @@ fn parse_args(args : Array[String]) -> Driver {
           d.defines.push(a.view(start_offset=2).to_string())
         } else if a.has_prefix("-U") {
           d.undefs.push(a.view(start_offset=2).to_string())
-        } else if a.has_prefix("-l") || a.has_prefix("-L") || a.has_prefix("-Wl,") {
+        } else if a.has_prefix("-l") ||
+          a.has_prefix("-L") ||
+          a.has_prefix("-Wl,") {
           d.link_args.push(a)
         } else if a.has_prefix("-march=") {
           d.cpu = a.view(start_offset=7).to_string()
@@ -265,7 +271,12 @@ fn is_cxx_std(a : String) -> Bool {
 ///|
 fn sys_includes() -> Array[String] {
   let root = data_root()
-  [root + "/include", "/usr/local/include", "/usr/include/x86_64-linux-gnu", "/usr/include"]
+  [
+    root + "/include",
+    "/usr/local/include",
+    "/usr/include/x86_64-linux-gnu",
+    "/usr/include",
+  ]
 }
 
 ///|
@@ -285,7 +296,7 @@ fn opt_pipeline(d : Driver) -> String {
 
 ///|
 fn write_text(path : String, s : String) -> Unit {
-  try @fs.write_bytes_to_file(path, @cfront.latin1_bytes(s)) catch {
+  @fs.write_bytes_to_file(path, @cfront.latin1_bytes(s)) catch {
     _ => @cfront.die("cannot write \{path}")
   }
 }
@@ -299,7 +310,7 @@ fn timed(d : Driver, what : String, t0 : Int64) -> Unit {
 }
 
 ///|
-let tmp_counter : Ref[Int] = { val: 0 }
+let tmp_counter : Ref[Int32] = { val: 0, }
 
 ///|
 fn tmp_path(ext : String) -> String {
@@ -308,7 +319,10 @@ fn tmp_path(ext : String) -> String {
 }
 
 ///|
-fn Driver::frontend_opts(d : Driver, prof : @profile.Profile) -> @cfront.FrontendOptions {
+fn Driver::frontend_opts(
+  d : Driver,
+  prof : @profile.Profile,
+) -> @cfront.FrontendOptions {
   let incs = d.includes.copy()
   for s in sys_includes() {
     incs.push(s)
@@ -333,7 +347,12 @@ fn Driver::frontend_opts(d : Driver, prof : @profile.Profile) -> @cfront.Fronten
   }
   let defs = d.defines.copy()
   defs.push("__limitc__=1")
-  @cfront.FrontendOptions::new(include_paths=incs, defines=defs, undefs=d.undefs, gen=g)
+  @cfront.FrontendOptions::new(
+    include_paths=incs,
+    defines=defs,
+    undefs=d.undefs,
+    gen=g,
+  )
 }
 
 ///|
@@ -352,8 +371,16 @@ fn Driver::module_for(
     // clang++ as the C++ frontend only: no LLVM passes, our pipeline optimises.
     let bc = tmp_path(".bc")
     let parts = [
-      "clang++", "-std=gnu++17", "-O2", "-Xclang", "-disable-llvm-passes", "-emit-llvm",
-      "-c", shell_quote(f), "-o", bc,
+      "clang++",
+      "-std=gnu++17",
+      "-O2",
+      "-Xclang",
+      "-disable-llvm-passes",
+      "-emit-llvm",
+      "-c",
+      shell_quote(f),
+      "-o",
+      bc,
     ]
     if d.pic {
       parts.push("-fPIC")
@@ -388,7 +415,9 @@ fn Driver::module_for(
     @cfront.eprint(rd.render("error") + "\n")
   }
   if rdiags.length() > 0 {
-    raise @llvm.LLVMError("\{f}: \{rdiags.length()} restricted-mode violation(s)")
+    raise @llvm.LLVMError(
+      "\{f}: \{rdiags.length()} restricted-mode violation(s)",
+    )
   }
   if d.verbose {
     let nr = globals.filter(g => g.is_function && g.is_restricted).length()
@@ -398,7 +427,9 @@ fn Driver::module_for(
   }
   let nerr = prof.lint(globals, fo.gen)
   if nerr > 0 {
-    raise @llvm.LLVMError("\{f}: \{nerr} profile error(s) (profile '\{prof.name}')")
+    raise @llvm.LLVMError(
+      "\{f}: \{nerr} profile error(s) (profile '\{prof.name}')",
+    )
   }
   let t1 = @llvm.now_ns()
   fo.gen.module_name = f
@@ -417,9 +448,7 @@ fn Driver::module_for(
 fn mlgo_model_path() -> String {
   match @env.get_env_var("LIMITC_MLGO_MODEL") {
     Some(p) => p
-    None => {
-      data_root() + "/third_party/mlgo/inlining-Oz-v1.2/model.tflite"
-    }
+    None => data_root() + "/third_party/mlgo/inlining-Oz-v1.2/model.tflite"
   }
 }
 
@@ -443,7 +472,9 @@ fn Driver::optimize(
   if d.mlgo && d.opt > 0 {
     let t0 = @llvm.now_ns()
     // simplify without inlining, let the policy decide every call site
-    m.run_passes("function(sroa,early-cse,instcombine<no-verify-fixpoint>,simplifycfg)", tm)
+    m.run_passes(
+      "function(sroa,early-cse,instcombine<no-verify-fixpoint>,simplifycfg)", tm,
+    )
     let model = @mlgo.load_model(mlgo_model_path()) catch {
       @mlgo.TFLiteError(e) => raise @llvm.LLVMError("mlgo: " + e)
     }
@@ -454,9 +485,13 @@ fn Driver::optimize(
     m.set_target(tm)
     if d.verbose {
       let yes = ds.filter(x => x.decision == 1).length()
-      @cfront.eprint("[limitc] mlgo: \{ds.length()} call sites, inline=\{yes} no=\{ds.length() - yes}\n")
+      @cfront.eprint(
+        "[limitc] mlgo: \{ds.length()} call sites, inline=\{yes} no=\{ds.length() - yes}\n",
+      )
       for x in ds {
-        @cfront.eprint("[limitc]   \{x.caller} -> \{x.callee}: \{x.decision} (cost \{x.cost_estimate})\n")
+        @cfront.eprint(
+          "[limitc]   \{x.caller} -> \{x.callee}: \{x.decision} (cost \{x.cost_estimate})\n",
+        )
       }
     }
     timed(d, "mlgo advisor", t0)
@@ -473,7 +508,9 @@ fn Driver::optimize(
     if st.rewrites > 0 {
       m = ctx.parse_ir(text, "superopt")
       m.set_target(tm)
-      m.run_passes("function(instcombine<no-verify-fixpoint>,adce,simplifycfg)", tm)
+      m.run_passes(
+        "function(instcombine<no-verify-fixpoint>,adce,simplifycfg)", tm,
+      )
     }
     if d.verbose {
       @cfront.eprint(
@@ -492,16 +529,22 @@ fn Driver::optimize(
 }
 
 ///|
-fn stoke_report(d : Driver, m : @llvm.Module, tm : @llvm.TargetMachine) -> Unit raise @llvm.LLVMError {
+fn stoke_report(
+  d : Driver,
+  m : @llvm.Module,
+  tm : @llvm.TargetMachine,
+) -> Unit raise @llvm.LLVMError {
   let t0 = @llvm.now_ns()
   let path = "/tmp/limitc-stoke-\{@llvm.now_ns()}.s"
   m.emit_asm(tm, path)
   let asm = @fs.read_file_to_string(path) catch { _ => "" }
-  @fs.remove_file(path) catch { _ => () }
+  @fs.remove_file(path) catch {
+    _ => ()
+  }
   let mut nf = 0
   let mut improved = 0
   // XMM return registers per function, from the IR return type
-  let rets : Map[String, Array[Int]] = {}
+  let rets : Map[String, Array[Int32]] = {}
   for l in m.to_text().split("\n") {
     if l.has_prefix("define ") {
       match l.find("@") {
@@ -527,7 +570,11 @@ fn stoke_report(d : Driver, m : @llvm.Module, tm : @llvm.TargetMachine) -> Unit 
     }
   }
   for f in @stoke.functions_of_asm(asm) {
-    let r = @stoke.harvest_and_search(f.0, f.1, ret_regs=rets.get(f.0).unwrap_or([0, 1]))
+    let r = @stoke.harvest_and_search(
+      f.0,
+      f.1,
+      ret_regs=rets.get(f.0).unwrap_or([0, 1]),
+    )
     if r.harvested.length() < 2 {
       continue
     }
@@ -535,7 +582,9 @@ fn stoke_report(d : Driver, m : @llvm.Module, tm : @llvm.TargetMachine) -> Unit 
     match r.found {
       Some(p) => {
         improved += 1
-        @cfront.eprint("[limitc] stoke: \{r.function}: \{r.harvested.length()} -> \{p.length()} XMM ops (\{r.method})\n")
+        @cfront.eprint(
+          "[limitc] stoke: \{r.function}: \{r.harvested.length()} -> \{p.length()} XMM ops (\{r.method})\n",
+        )
         for i in r.harvested {
           @cfront.eprint("[limitc]     - \{@stoke.fmt_ins(i)}\n")
         }
@@ -548,16 +597,25 @@ fn stoke_report(d : Driver, m : @llvm.Module, tm : @llvm.TargetMachine) -> Unit 
       }
       None =>
         if d.verbose {
-          @cfront.eprint("[limitc] stoke: \{r.function}: \{r.harvested.length()} XMM ops, no shorter sequence\n")
+          @cfront.eprint(
+            "[limitc] stoke: \{r.function}: \{r.harvested.length()} XMM ops, no shorter sequence\n",
+          )
         }
     }
   }
-  @cfront.eprint("[limitc] stoke: searched \{nf} functions, \{improved} shorter fragments found (report only, not applied)\n")
+  @cfront.eprint(
+    "[limitc] stoke: searched \{nf} functions, \{improved} shorter fragments found (report only, not applied)\n",
+  )
   timed(d, "stoke", t0)
 }
 
 ///|
-fn Driver::emit(d : Driver, m : @llvm.Module, tm : @llvm.TargetMachine, out : String) -> Unit raise @llvm.LLVMError {
+fn Driver::emit(
+  d : Driver,
+  m : @llvm.Module,
+  tm : @llvm.TargetMachine,
+  out : String,
+) -> Unit raise @llvm.LLVMError {
   let t0 = @llvm.now_ns()
   if d.emit_llvm && d.mode == "S" {
     m.write_ir(out)
@@ -630,10 +688,17 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
   d.apply_super()
   d.x.prepare_profiles(d)
   @llvm.set_cl_options(d.x.cl_options())
-  let tm = @llvm.TargetMachine::host(opt=d.opt.min(3), cpu=d.cpu, features=if d.cpu == "native" { "native" } else { "" }, pic=d.pic)
+  let tm = @llvm.TargetMachine::host(
+    opt=d.opt.min(3),
+    cpu=d.cpu,
+    features=if d.cpu == "native" { "native" } else { "" },
+    pic=d.pic,
+  )
   if d.x.bb_addr_map || d.x.bb_sections != "" {
     if d.x.bolt != "" {
-      @cfront.die("Propeller (basic block sections) and BOLT are alternatives; use one")
+      @cfront.die(
+        "Propeller (basic block sections) and BOLT are alternatives; use one",
+      )
     }
     tm.set_bb_sections(addr_map=d.x.bb_addr_map, sections=d.x.bb_sections)
     // MFS and block sections both cut functions; Propeller's clusters win
@@ -644,7 +709,11 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
     for f in d.inputs {
       let m = d.optimize(ctx, d.module_for(ctx, f, prof), tm, false)
       let ext = if d.mode == "S" {
-        if d.emit_llvm { ".ll" } else { ".s" }
+        if d.emit_llvm {
+          ".ll"
+        } else {
+          ".s"
+        }
       } else if d.emit_llvm {
         ".bc"
       } else {
@@ -746,7 +815,7 @@ fn main {
     return
   }
   let d = parse_args(args)
-  try run(d) catch {
+  run(d) catch {
     e => {
       @cfront.eprint("limitc: \{e}\n")
       @cfront.exit_process(1)

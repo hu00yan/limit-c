@@ -7,7 +7,10 @@
 
 ///|
 /// (symbol, offset) per sample of `binary` (matched by dso path suffix).
-pub fn parse_perf_script(text : String, binary : String) -> Array[(String, Int64)] {
+pub fn parse_perf_script(
+  text : String,
+  binary : String,
+) -> Array[(String, Int64)] {
   let out = []
   let base = match binary.rev_find("/") {
     Some(i) => binary.view(start_offset=i + 1).to_string()
@@ -20,7 +23,11 @@ pub fn parse_perf_script(text : String, binary : String) -> Array[(String, Int64
       Some(i) => i
       None => continue
     }
-    let dso = l.view(start_offset=lp + 1).to_string().trim_end(chars=")").to_string()
+    let dso = l
+      .view(start_offset=lp + 1)
+      .to_string()
+      .trim_end(chars=")")
+      .to_string()
     if !(dso == binary || dso.has_suffix("/" + base)) {
       continue
     }
@@ -29,7 +36,11 @@ pub fn parse_perf_script(text : String, binary : String) -> Array[(String, Int64
       Some(i) => i
       None => continue
     }
-    let symoff = head.view(start_offset=sp + 1).to_string().trim(chars=" ").to_string()
+    let symoff = head
+      .view(start_offset=sp + 1)
+      .to_string()
+      .trim(chars=" ")
+      .to_string()
     match symoff.rev_find("+0x") {
       Some(k) => {
         let sym = symoff.view(end_offset=k).to_string()
@@ -65,8 +76,13 @@ fn parse_hex(s : String) -> Int64 {
 pub fn parse_nm(text : String) -> Map[String, Int64] {
   let m = {}
   for line in text.split("\n") {
-    let parts = line.split(" ").map(x => x.to_string()).filter(x => x != "").collect()
-    if parts.length() == 3 && (parts[1] == "T" || parts[1] == "t" || parts[1] == "W" || parts[1] == "w") {
+    let parts = line
+      .split(" ")
+      .map(x => x.to_string())
+      .filter(x => x != "")
+      .collect()
+    if parts.length() == 3 &&
+      (parts[1] == "T" || parts[1] == "t" || parts[1] == "W" || parts[1] == "w") {
       m[parts[2]] = parse_hex(parts[0])
     }
   }
@@ -75,8 +91,11 @@ pub fn parse_nm(text : String) -> Map[String, Int64] {
 
 ///|
 /// Aggregate samples into address -> count.
-pub fn addresses(samples : Array[(String, Int64)], syms : Map[String, Int64]) -> Map[Int64, Int] {
-  let m : Map[Int64, Int] = {}
+pub fn addresses(
+  samples : Array[(String, Int64)],
+  syms : Map[String, Int64],
+) -> Map[Int64, Int32] {
+  let m : Map[Int64, Int32] = {}
   for s in samples {
     match syms.get(s.0) {
       Some(a) => {
@@ -92,22 +111,22 @@ pub fn addresses(samples : Array[(String, Int64)], syms : Map[String, Int64]) ->
 ///|
 priv struct Frame {
   name : String
-  line : Int
-  start : Int
-  disc : Int
+  line : Int32
+  start : Int32
+  disc : Int32
 }
 
 ///|
 pub(all) struct Node {
   name : String
-  mut total : Int
-  body : Map[String, Int] // "off" or "off.disc" -> samples
+  mut total : Int32
+  body : Map[String, Int32] // "off" or "off.disc" -> samples
   callees : Map[String, Node] // "off|callee"
 }
 
 ///|
 fn Node::new(name : String) -> Node {
-  { name, total: 0, body: {}, callees: {} }
+  { name, total: 0, body: {}, callees: {}, }
 }
 
 ///|
@@ -121,20 +140,28 @@ fn frames_of(j : Json) -> Array[Frame] {
       Some(String(n)) => n
       _ => continue
     }
-    fn num(k : String) -> Int {
+    fn num(k : String) -> Int32 {
       match f.get(k) {
         Some(Number(x, ..)) => x.to_int()
         _ => 0
       }
     }
-    out.push({ name, line: num("Line"), start: num("StartLine"), disc: num("Discriminator") })
+    out.push({
+      name,
+      line: num("Line"),
+      start: num("StartLine"),
+      disc: num("Discriminator"),
+    })
   }
   out
 }
 
 ///|
 /// Build the profile from symbolizer JSON lines and per-address counts.
-pub fn build(json_lines : String, counts : Map[Int64, Int]) -> Map[String, Node] {
+pub fn build(
+  json_lines : String,
+  counts : Map[Int64, Int32],
+) -> Map[String, Node] {
   let top : Map[String, Node] = {}
   for line in json_lines.split("\n") {
     let l = line.to_string()
@@ -202,7 +229,7 @@ pub fn build(json_lines : String, counts : Map[Int64, Int]) -> Map[String, Node]
 }
 
 ///|
-fn write_node(sb : StringBuilder, n : Node, indent : Int) -> Unit {
+fn write_node(sb : StringBuilder, n : Node, indent : Int32) -> Unit {
   let pad = String::make(indent, ' ')
   let keys = n.body.keys().collect()
   keys.sort()

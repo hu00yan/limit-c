@@ -844,7 +844,7 @@ test "Initializer List Error Test" {
   // Error test: unexpected ',' in initializer list
   let code = "int x = {1,,2};"
   let ctx = Context::new(code~, source_file="demo")
-  let r = try Ok(ctx.parse_declaration(ctx.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx.parse_declaration(ctx.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -853,13 +853,13 @@ test "Typedef Error Branches Test" {
   // typedef cannot have storage class specifier
   let code_err1 = "typedef static int X;"
   let ctx_err1 = Context::new(code=code_err1)
-  let r = try Ok(ctx_err1.parse_declaration(ctx_err1.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err1.parse_declaration(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // missing ';' after typedef
   let code_err2 = "typedef int Y"
   let ctx_err2 = Context::new(code=code_err2)
-  let r = try Ok(ctx_err2.parse_declaration(ctx_err2.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err2.parse_declaration(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -882,12 +882,12 @@ test "Designator Index And List Parse Test" {
 test "parse_designator Direct Error Branches Test" {
   // tokens not starting with '.' or '[' => expected designator
   let ctx_err1 = Context::new(code="int x;")
-  let r = try Ok(ctx_err1.parse_designator(ctx_err1.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err1.parse_designator(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // missing closing ']' in designator
   let ctx_err2 = Context::new(code="[1")
-  let r = try Ok(ctx_err2.parse_designator(ctx_err2.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err2.parse_designator(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 

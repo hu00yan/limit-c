@@ -71,7 +71,10 @@ fn Parser::compound_stmt(self : Parser) -> Node {
       continue
     }
     if self.eq("__lc_pragma_restrict") {
-      error_tok(self.tok(), "#pragma limitc restricted must be at file scope (between functions)")
+      error_tok(
+        self.tok(),
+        "#pragma limitc restricted must be at file scope (between functions)",
+      )
     }
     if self.eq("_Static_assert") {
       self.static_assert()
@@ -138,7 +141,7 @@ fn Parser::asm_stmt(self : Parser) -> Node {
       let e = p.expr()
       p.skip(")")
       add_type(e)
-      ops.push({ constraint: csb.to_string(), expr: e, name })
+      ops.push({ constraint: csb.to_string(), expr: e, name, })
     }
     ops
   }
@@ -156,7 +159,6 @@ fn Parser::asm_stmt(self : Parser) -> Node {
   if self.consume(":") {
     while !self.eq(")") {
       let _ = self.next()
-
     }
   }
   self.skip(")")

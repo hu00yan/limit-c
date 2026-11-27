@@ -1,0 +1,80 @@
+predicate idx(xs : FixedArray[Int32], i : Int32) {
+  (0 <= i) && (i < xs.length())
+}
+
+// every field k < n: non-negative offset, positive size, positive alignment,
+// aligned, and inside one element of `stride` bytes
+predicate fields_ok(
+  offs : FixedArray[Int32],
+  sizes : FixedArray[Int32],
+  aligns : FixedArray[Int32],
+  stride : Int32,
+  n : Int32,
+) {
+  ∀ k : Int32, (0 <= k) && (k < n) →
+    (0 <= offs[k]) && (0 < sizes[k]) && (0 < aligns[k]) &&
+    (offs[k] % aligns[k] == 0) && (offs[k] + sizes[k] <= stride)
+}
+
+// fields a, b < n never overlap
+predicate disjoint_upto(offs : FixedArray[Int32], sizes : FixedArray[Int32], n : Int32) {
+  ∀ a : Int32, ∀ b : Int32,
+    (0 <= a) && (a < n) && (0 <= b) && (b < n) && (a != b) →
+      (offs[a] + sizes[a] <= offs[b]) || (offs[b] + sizes[b] <= offs[a])
+}
+
+predicate legal(
+  offs : FixedArray[Int32],
+  sizes : FixedArray[Int32],
+  aligns : FixedArray[Int32],
+  stride : Int32,
+) {
+  (offs.length() == sizes.length()) && (sizes.length() == aligns.length()) &&
+  (0 < stride) &&
+  fields_ok(offs, sizes, aligns, stride, offs.length()) &&
+  disjoint_upto(offs, sizes, offs.length())
+}
+
+// x * y >= 0 for naturals, by induction on x (SMT solvers do not do
+// nonlinear arithmetic reliably).
+lemma mul_nonneg(x : Int32, y : Int32) where {
+  proof_decrease: x,
+  proof_require: 0 <= x,
+  proof_require: 0 <= y,
+  proof_ensure: x * y >= 0,
+} {
+  if x > 0 {
+    mul_nonneg(x - 1, y)
+    proof_assert x * y == (x - 1) * y + y
+  }
+}
+
+// Element-level consequence used by the code generator: in an array of n
+// elements of `stride` bytes, the byte ranges of (element i, field a) and
+// (element j, field b) never overlap unless they are the same slot, and all
+// lie inside [0, n * stride).
+lemma slots_disjoint(
+  offs : FixedArray[Int32],
+  sizes : FixedArray[Int32],
+  aligns : FixedArray[Int32],
+  stride : Int32,
+  i : Int32,
+  j : Int32,
+  a : Int32,
+  b : Int32,
+) where {
+  proof_require: legal(offs, sizes, aligns, stride),
+  proof_require: 0 <= i,
+  proof_require: i < j,
+  proof_require: idx(offs, a),
+  proof_require: idx(offs, b),
+  proof_ensure: i * stride + offs[a] + sizes[a] <= j * stride + offs[b],
+} {
+  proof_assert 0 < stride
+  proof_assert 0 <= j - i - 1
+  mul_nonneg(j - i - 1, stride)
+  proof_assert (j - i - 1) * stride >= 0
+  proof_assert (j - i) * stride == (j - i - 1) * stride + stride
+  proof_assert j * stride - i * stride == (j - i) * stride
+  proof_assert offs[a] + sizes[a] <= stride
+}

@@ -3,18 +3,18 @@ fn Context::lex_number_literal(
   self : Self,
   code : StringView,
   source_file : String,
-  line : Int,
-  col : Int,
-  idx : Int,
+  line : Int32,
+  col : Int32,
+  idx : Int32,
 ) -> (Token, StringView) {
-  fn parse_u64_base(s : StringView, base : UInt) -> (UInt64, String) {
+  fn parse_u64_base(s : StringView, base : UInt32) -> (UInt64, String) {
     let mut acc : UInt64 = 0UL
     for c in s {
-      let digit : UInt? = match c {
-        '0'..='9' => Some((c.to_int() - '0'.to_int()).reinterpret_as_uint())
-        'a'..='f' =>
+      let digit : UInt32? = match c {
+        '0'..<='9' => Some((c.to_int() - '0'.to_int()).reinterpret_as_uint())
+        'a'..<='f' =>
           Some((c.to_int() - 'a'.to_int() + 10).reinterpret_as_uint())
-        'A'..='F' =>
+        'A'..<='F' =>
           Some((c.to_int() - 'A'.to_int() + 10).reinterpret_as_uint())
         _ => None
       }
@@ -40,7 +40,7 @@ fn Context::lex_number_literal(
       re"^0[xX]" +
       (re"([0-9a-fA-F]+\.?[0-9a-fA-F]*|\.[0-9a-fA-F]+)[pP][\+\-]?[0-9]+" as hf) +
       (re"[fFlL]?" as s),
-      after=rest
+      after=rest,
     ) => {
       let raw_str_builder = StringBuilder::new()
       raw_str_builder.write_string(hf.to_string())
@@ -66,7 +66,7 @@ fn Context::lex_number_literal(
     (
       (re"^([0-9]+\.[0-9]*|[0-9]*\.[0-9]+)([eE][\+\-]?[0-9]+)?" as df_dot) +
       (re"[fFlL]?" as s),
-      after=rest
+      after=rest,
     ) => {
       let raw_str_builder = StringBuilder::new()
       raw_str_builder.write_string(df_dot.to_string())
@@ -109,7 +109,12 @@ fn Context::lex_number_literal(
       (token, rest)
     }
     // Case 3. Hexadecimal integer literal
-    (re"^0[xX]" + (re"[0-9a-fA-F]+" as h) + (re"(ull|ULL|llu|LLU|ul|UL|lu|LU|ll|LL|u|U|l|L)?" as s), after=rest) => {
+    (
+      re"^0[xX]" +
+      (re"[0-9a-fA-F]+" as h) +
+      (re"(ull|ULL|llu|LLU|ul|UL|lu|LU|ll|LL|u|U|l|L)?" as s),
+      after=rest,
+    ) => {
       let raw_str_builder = StringBuilder::new()
       raw_str_builder.write_string("0x")
       raw_str_builder.write_string(h.to_string())
@@ -131,7 +136,12 @@ fn Context::lex_number_literal(
       (token, rest)
     }
     // Case 4. Binary integer literal
-    (re"^0[bB]" + (re"[01]+" as b) + (re"(ull|ULL|llu|LLU|ul|UL|lu|LU|ll|LL|u|U|l|L)?" as s), after=rest) => {
+    (
+      re"^0[bB]" +
+      (re"[01]+" as b) +
+      (re"(ull|ULL|llu|LLU|ul|UL|lu|LU|ll|LL|u|U|l|L)?" as s),
+      after=rest,
+    ) => {
       let raw_str_builder = StringBuilder::new()
       raw_str_builder.write_string("0b")
       raw_str_builder.write_string(b.to_string())
@@ -153,7 +163,11 @@ fn Context::lex_number_literal(
       (token, rest)
     }
     // Case 5. Octal integer literal
-    ((re"^0[0-7]+" as o) + (re"(ull|ULL|llu|LLU|ul|UL|lu|LU|ll|LL|u|U|l|L)?" as s), after=rest) => {
+    (
+      (re"^0[0-7]+" as o) +
+      (re"(ull|ULL|llu|LLU|ul|UL|lu|LU|ll|LL|u|U|l|L)?" as s),
+      after=rest,
+    ) => {
       let raw_str_builder = StringBuilder::new()
       raw_str_builder.write_string(o.to_string())
       raw_str_builder.write_string(s.to_string())
@@ -174,7 +188,11 @@ fn Context::lex_number_literal(
       (token, rest)
     }
     // Case 6. Decimal integer literal
-    ((re"^([1-9][0-9]*|0)" as d) + (re"(ull|ULL|llu|LLU|ul|UL|lu|LU|ll|LL|u|U|l|L)?" as s), after=rest) => {
+    (
+      (re"^([1-9][0-9]*|0)" as d) +
+      (re"(ull|ULL|llu|LLU|ul|UL|lu|LU|ll|LL|u|U|l|L)?" as s),
+      after=rest,
+    ) => {
       let raw_str_builder = StringBuilder::new()
       raw_str_builder.write_string(d.to_string())
       raw_str_builder.write_string(s.to_string())

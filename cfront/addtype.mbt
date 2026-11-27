@@ -2,7 +2,8 @@
 
 ///|
 fn get_common_type(t1 : CType, t2 : CType) -> CType {
-  if t1.base is Some(_) && (t1.kind == TPtr || t1.kind == TArray || t1.kind == TVLA) {
+  if t1.base is Some(_) &&
+    (t1.kind == TPtr || t1.kind == TArray || t1.kind == TVLA) {
     return pointer_to(t1.elem())
   }
   if t1.kind == TFunc {
@@ -96,7 +97,12 @@ pub fn add_type(node : Node) -> Unit {
     NAdd | NSub | NMul | NDiv | NMod | NBitAnd | NBitOr | NBitXor => {
       let lt = node.l().t()
       if (node.kind == NAdd || node.kind == NSub) &&
-        (lt.kind == TPtr || lt.kind == TArray || lt.kind == TVLA || lt.kind == TFunc) &&
+        (
+          lt.kind == TPtr ||
+          lt.kind == TArray ||
+          lt.kind == TVLA ||
+          lt.kind == TFunc
+        ) &&
         node.r().t().is_integer() {
         // pointer +/- byte offset (already scaled): keep operands as they are
         node.ty = Some(
@@ -146,7 +152,7 @@ pub fn add_type(node : Node) -> Unit {
       let t2 = node.els.unwrap().t()
       if t1.kind == TVoid || t2.kind == TVoid {
         node.ty = Some(ty_void())
-      } else if (t1.kind == TStruct || t1.kind == TUnion) {
+      } else if t1.kind == TStruct || t1.kind == TUnion {
         node.ty = Some(t1)
       } else if t1.kind == TPtr && t2.is_integer() {
         node.ty = Some(t1)

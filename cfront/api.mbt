@@ -15,7 +15,7 @@ pub fn FrontendOptions::new(
   undefs~ : Array[String] = [],
   gen~ : GenOptions = GenOptions::default(),
 ) -> FrontendOptions {
-  { include_paths, defines, undefs, gen }
+  { include_paths, defines, undefs, gen, }
 }
 
 ///|
@@ -39,7 +39,10 @@ pub fn preprocess_file(path : String, o : FrontendOptions) -> String {
 
 ///|
 /// Parse a C file and return its typed globals and the parser (for linting).
-pub fn parse_file(path : String, o : FrontendOptions) -> (Array[Obj], Array[String]) {
+pub fn parse_file(
+  path : String,
+  o : FrontendOptions,
+) -> (Array[Obj], Array[String]) {
   let pp = make_pp(o)
   field_reorder.val = o.gen.field_reorder
   let toks = convert_tokens(pp.run(path))
@@ -50,7 +53,9 @@ pub fn parse_file(path : String, o : FrontendOptions) -> (Array[Obj], Array[Stri
   }
   let globals = p.parse()
   for g in globals {
-    if g.is_function && !g.is_restricted && o.gen.restricted_fns.contains(g.name) {
+    if g.is_function &&
+      !g.is_restricted &&
+      o.gen.restricted_fns.contains(g.name) {
       g.is_restricted = true
       g.restricted_from = "profile [restricted].functions"
     }

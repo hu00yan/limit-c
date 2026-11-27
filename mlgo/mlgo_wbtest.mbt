@@ -66,7 +66,7 @@ test "annotates call sites" {
 }
 
 ///|
-fn decide_or_fail(m : Model, f : Map[String, Double]) -> Int raise {
+fn decide_or_fail(m : Model, f : Map[String, Double]) -> Int32 raise {
   m.decide(f) catch {
     TFLiteError(e) => fail("decide: " + e)
   }

@@ -182,9 +182,9 @@ test "While Statement Parse Test" {
 
   // Setup variables
   let _ = ctx
-  ..add_var("i", CType::int())
-  ..add_var("done", CType::int())
-  ..add_var("x", CType::int())
+    ..add_var("i", CType::int())
+    ..add_var("done", CType::int())
+    ..add_var("x", CType::int())
 
   // Parse `while (i < 10) i++;`
   let (while_stmt, rest) = ctx.parse_while_statement(ctx.tokens)
@@ -258,19 +258,25 @@ test "While Statement Parse Error Test" {
   let code_err1 = "while i < 10) {}"
   let ctx_err1 = Context::new(code=code_err1)
   ctx_err1.add_var("i", CType::int())
-  let r = try Ok(ctx_err1.parse_while_statement(ctx_err1.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err1.parse_while_statement(ctx_err1.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: missing ')' after condition
   let code_err2 = "while (i < 10 {}"
   let ctx_err2 = Context::new(code=code_err2)
   ctx_err2.add_var("i", CType::int())
-  let r = try Ok(ctx_err2.parse_while_statement(ctx_err2.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err2.parse_while_statement(ctx_err2.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: invalid expression in condition
   let code_err3 = "while (?) {}"
   let ctx_err3 = Context::new(code=code_err3)
-  let r = try Ok(ctx_err3.parse_while_statement(ctx_err3.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err3.parse_while_statement(ctx_err3.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 }

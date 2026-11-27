@@ -9,12 +9,12 @@ pub struct Macro {
   params : Array[String]
   va_name : String // "" if not variadic, "__VA_ARGS__" or GNU named
   body : Array[Token]
-  builtin : Int
+  builtin : Int32
 }
 
 ///|
 struct CondIncl {
-  mut ctx : Int // 0 then, 1 elif, 2 else
+  mut ctx : Int32 // 0 then, 1 elif, 2 else
   tok : Token
   mut included : Bool
 }
@@ -29,11 +29,11 @@ pub struct PP {
   once : Map[String, Bool]
   guards : Map[String, String]
   file_cache : Map[String, Array[Token]]
-  found_at : Map[String, Int]
+  found_at : Map[String, Int32]
   out : Array[Token]
-  mut counter : Int
-  pack_stack : Array[Int]
-  mut pack : Int
+  mut counter : Int32
+  pack_stack : Array[Int32]
+  mut pack : Int32
   mut deps : Array[String]
 }
 
@@ -316,15 +316,16 @@ fn PP::init_macros(self : PP) -> Unit {
   for d in defs {
     self.define_str(d.0, d.1)
   }
-  for b in [
-    ("__FILE__", 1),
-    ("__LINE__", 2),
-    ("__COUNTER__", 3),
-    ("__DATE__", 4),
-    ("__TIME__", 5),
-    ("__BASE_FILE__", 6),
-    ("__TIMESTAMP__", 7),
-  ] {
+  for
+    b in [
+      ("__FILE__", 1),
+      ("__LINE__", 2),
+      ("__COUNTER__", 3),
+      ("__DATE__", 4),
+      ("__TIME__", 5),
+      ("__BASE_FILE__", 6),
+      ("__TIMESTAMP__", 7),
+    ] {
     self.macros[b.0] = {
       name: b.0,
       is_objlike: true,
@@ -345,7 +346,7 @@ fn str_token(s : String, tmpl : Token) -> Token {
     if c == '\\' || c == '"' {
       sb.write_char('\\')
     }
-    sb.write_char(Int::unsafe_to_char(c))
+    sb.write_char(Int32::unsafe_to_char(c))
   }
   sb.write_char('"')
   let f = new_file(tmpl.file.name, latin1_bytes(sb.to_string()))
@@ -355,7 +356,7 @@ fn str_token(s : String, tmpl : Token) -> Token {
 }
 
 ///|
-fn num_token(v : Int, tmpl : Token) -> Token {
+fn num_token(v : Int32, tmpl : Token) -> Token {
   let t = tmpl.copy()
   t.kind = KPPNum
   t.text = v.to_string()
@@ -397,7 +398,7 @@ fn paste(lhs : Token, rhs : Token) -> Token {
 
 ///|
 fn PP::read_macro_definition(self : PP, line : Array[Token]) -> Unit {
-  if line.length() == 0 || line[0].kind != KIdent && line[0].kind != KKeyword {
+  if line.length() == 0 || (line[0].kind != KIdent && line[0].kind != KKeyword) {
     if line.length() > 0 {
       error_tok(line[0], "macro name must be an identifier")
     }
@@ -456,7 +457,11 @@ fn PP::read_macro_definition(self : PP, line : Array[Token]) -> Unit {
 
 ///|
 /// Read macro arguments; the macro name has been consumed and "(" is next.
-fn PP::read_args(self : PP, m : Macro, mtok : Token) -> (Array[Array[Token]], Token) {
+fn PP::read_args(
+  self : PP,
+  m : Macro,
+  mtok : Token,
+) -> (Array[Array[Token]], Token) {
   let _ = self.pop() // "("
   let args : Array[Array[Token]] = []
   let cur : Array[Token] = []
@@ -536,15 +541,11 @@ fn PP::expand_all(self : PP, toks : Array[Token]) -> Array[Token] {
 }
 
 ///|
-fn PP::subst(
-  self : PP,
-  m : Macro,
-  args : Array[Array[Token]],
-) -> Array[Token] {
+fn PP::subst(self : PP, m : Macro, args : Array[Array[Token]]) -> Array[Token] {
   let body = m.body
   let n = body.length()
   let out : Array[Token] = []
-  fn arg_index(t : Token) -> Int {
+  fn arg_index(t : Token) -> Int32 {
     if t.kind != KIdent && t.kind != KKeyword {
       return -1
     }
@@ -559,7 +560,7 @@ fn PP::subst(
     -1
   }
 
-  fn get_arg(i : Int) -> Array[Token] {
+  fn get_arg(i : Int32) -> Array[Token] {
     if i < args.length() {
       args[i]
     } else {
@@ -615,7 +616,7 @@ fn PP::subst(
         j += 1
       }
       if va_present {
-        let sub : Macro = { ..m, body: inner }
+        let sub : Macro = { ..m, body: inner, }
         out.append(self.subst(sub, args))
       }
       i = j + 1
@@ -788,7 +789,7 @@ fn dirname(path : String) -> String {
 
 ///|
 fn file_exists(p : String) -> Bool {
-  @fs.path_exists(p) && (try @fs.is_file(p) catch { _ => false })
+  @fs.path_exists(p) && (@fs.is_file(p) catch { _ => false })
 }
 
 ///|
@@ -798,7 +799,7 @@ fn PP::search_include(
   cur : SrcFile,
   quoted : Bool,
   next : Bool,
-) -> (String, Int)? {
+) -> (String, Int32)? {
   if name.has_prefix("/") {
     return if file_exists(name) { Some((name, -1)) } else { None }
   }
@@ -884,7 +885,7 @@ pub fn PP::load_file(self : PP, path : String) -> Array[Token]? {
 }
 
 ///|
-fn PP::include_file(self : PP, path : String, idx : Int, tok : Token) -> Unit {
+fn PP::include_file(self : PP, path : String, idx : Int32, tok : Token) -> Unit {
   if self.once.contains(path) {
     return
   }
@@ -978,7 +979,7 @@ fn pp_num_value(t : Token) -> (Int64, Bool) {
 ///|
 struct PPExpr {
   toks : Array[Token]
-  mut pos : Int
+  mut pos : Int32
 }
 
 ///|
@@ -1032,7 +1033,7 @@ fn PPExpr::primary(self : PPExpr) -> (Int64, Bool) {
 }
 
 ///|
-fn binprec(op : String) -> Int {
+fn binprec(op : String) -> Int32 {
   match op {
     "*" | "/" | "%" => 10
     "+" | "-" => 9
@@ -1049,7 +1050,7 @@ fn binprec(op : String) -> Int {
 }
 
 ///|
-fn PPExpr::binary(self : PPExpr, minp : Int) -> (Int64, Bool) {
+fn PPExpr::binary(self : PPExpr, minp : Int32) -> (Int64, Bool) {
   let (l0, lu0) = self.primary()
   let mut l = l0
   let mut lu = lu0
@@ -1157,8 +1158,9 @@ fn PP::eval_if(self : PP, line : Array[Token], hash : Token) -> Bool {
       let mut fname = ""
       let mut quoted = false
       if j < n && line[j].kind == KStr {
-        fname = line[j].text.view(start_offset=1, end_offset=line[j].text.length() -
-          1).to_string()
+        fname = line[j].text
+          .view(start_offset=1, end_offset=line[j].text.length() - 1)
+          .to_string()
         quoted = true
         j += 1
       } else if j < n && line[j].text == "<" {
@@ -1211,8 +1213,7 @@ fn PP::eval_if(self : PP, line : Array[Token], hash : Token) -> Bool {
         }
         j += 1
       }
-      let yes = t.text == "__has_builtin" &&
-        builtin_supported(arg)
+      let yes = t.text == "__has_builtin" && builtin_supported(arg)
       pre.push(num_token(if yes { 1 } else { 0 }, t))
       i = j + 1
       continue
@@ -1248,7 +1249,7 @@ fn PP::eval_if(self : PP, line : Array[Token], hash : Token) -> Bool {
   if fin.length() == 0 {
     error_tok(hash, "no expression in #if")
   }
-  let e = { toks: fin, pos: 0 }
+  let e = { toks: fin, pos: 0, }
   let (v, _) = e.cond()
   v != 0L
 }
@@ -1256,13 +1257,29 @@ fn PP::eval_if(self : PP, line : Array[Token], hash : Token) -> Bool {
 ///|
 pub fn builtin_supported(name : String) -> Bool {
   match name {
-    "__builtin_expect" | "__builtin_bswap16" | "__builtin_bswap32" | "__builtin_bswap64"
-    | "__builtin_clz" | "__builtin_ctz" | "__builtin_popcount" | "__builtin_clzl"
-    | "__builtin_ctzl" | "__builtin_popcountl" | "__builtin_clzll" | "__builtin_ctzll"
-    | "__builtin_popcountll" | "__builtin_offsetof" | "__builtin_va_start"
-    | "__builtin_va_end" | "__builtin_va_arg" | "__builtin_va_copy"
-    | "__builtin_unreachable" | "__builtin_trap" | "__builtin_constant_p"
-    | "__builtin_types_compatible_p" | "__builtin_alloca" => true
+    "__builtin_expect"
+    | "__builtin_bswap16"
+    | "__builtin_bswap32"
+    | "__builtin_bswap64"
+    | "__builtin_clz"
+    | "__builtin_ctz"
+    | "__builtin_popcount"
+    | "__builtin_clzl"
+    | "__builtin_ctzl"
+    | "__builtin_popcountl"
+    | "__builtin_clzll"
+    | "__builtin_ctzll"
+    | "__builtin_popcountll"
+    | "__builtin_offsetof"
+    | "__builtin_va_start"
+    | "__builtin_va_end"
+    | "__builtin_va_arg"
+    | "__builtin_va_copy"
+    | "__builtin_unreachable"
+    | "__builtin_trap"
+    | "__builtin_constant_p"
+    | "__builtin_types_compatible_p"
+    | "__builtin_alloca" => true
     _ => false
   }
 }
@@ -1283,8 +1300,9 @@ fn PP::directive(self : PP, hash : Token) -> Unit {
       let mut fname = ""
       let mut quoted = false
       if line.length() > 0 && line[0].kind == KStr {
-        fname = line[0].text.view(start_offset=1, end_offset=line[0].text.length() -
-          1).to_string()
+        fname = line[0].text
+          .view(start_offset=1, end_offset=line[0].text.length() - 1)
+          .to_string()
         quoted = true
       } else if line.length() > 0 && line[0].text == "<" {
         let mut j = 1
@@ -1300,8 +1318,9 @@ fn PP::directive(self : PP, hash : Token) -> Unit {
       } else {
         let ex = self.expand_all(line)
         if ex.length() > 0 && ex[0].kind == KStr {
-          fname = ex[0].text.view(start_offset=1, end_offset=ex[0].text.length() -
-            1).to_string()
+          fname = ex[0].text
+            .view(start_offset=1, end_offset=ex[0].text.length() - 1)
+            .to_string()
           quoted = true
         } else if ex.length() > 0 && ex[0].text == "<" {
           let mut j = 1
@@ -1331,7 +1350,7 @@ fn PP::directive(self : PP, hash : Token) -> Unit {
     "if" => {
       let line = self.read_line()
       let v = self.eval_if(line, d)
-      self.conds.push({ ctx: 0, tok: d, included: v })
+      self.conds.push({ ctx: 0, tok: d, included: v, })
       if !v {
         self.skip_cond()
       }
@@ -1340,7 +1359,7 @@ fn PP::directive(self : PP, hash : Token) -> Unit {
       let line = self.read_line()
       let def = line.length() > 0 && self.macros.contains(line[0].text)
       let v = if d.text == "ifdef" { def } else { !def }
-      self.conds.push({ ctx: 0, tok: d, included: v })
+      self.conds.push({ ctx: 0, tok: d, included: v, })
       if !v {
         self.skip_cond()
       }
@@ -1385,12 +1404,17 @@ fn PP::directive(self : PP, hash : Token) -> Unit {
         // adjust subsequent tokens of this file
         let next_line = v.to_int()
         let delta = next_line - (d.line + 1)
-        self.apply_line_delta(d.file, delta, if line.length() > 1 &&
-          line[1].kind == KStr {
-          line[1].text.view(start_offset=1, end_offset=line[1].text.length() - 1).to_string()
-        } else {
-          ""
-        })
+        self.apply_line_delta(
+          d.file,
+          delta,
+          if line.length() > 1 && line[1].kind == KStr {
+            line[1].text
+            .view(start_offset=1, end_offset=line[1].text.length() - 1)
+            .to_string()
+          } else {
+            ""
+          },
+        )
       }
     }
     "pragma" => {
@@ -1399,7 +1423,8 @@ fn PP::directive(self : PP, hash : Token) -> Unit {
         self.once[d.file.name] = true
       } else if line.length() > 0 && line[0].text == "pack" {
         self.handle_pack(line, d)
-      } else if line.length() > 1 && line[0].text == "limitc" &&
+      } else if line.length() > 1 &&
+        line[0].text == "limitc" &&
         (line[1].text == "restricted" || line[1].text == "unrestricted") {
         // #pragma limitc restricted | unrestricted  (region of restricted C)
         let t = d.copy()
@@ -1422,10 +1447,8 @@ fn PP::directive(self : PP, hash : Token) -> Unit {
       if d.kind == KPPNum {
         // GNU linemarker: # 123 "file"
         let _ = self.read_line()
-
       } else {
         let _ = self.read_line()
-
       }
   }
 }
@@ -1434,7 +1457,7 @@ fn PP::directive(self : PP, hash : Token) -> Unit {
 fn PP::apply_line_delta(
   self : PP,
   file : SrcFile,
-  delta : Int,
+  delta : Int32,
   fname : String,
 ) -> Unit {
   let mut i = self.stack.length() - 1
@@ -1513,7 +1536,10 @@ pub fn PP::run(self : PP, main_path : String) -> Array[Token] {
     self.out.push(t)
   }
   if self.conds.length() > 0 {
-    error_tok(self.conds[self.conds.length() - 1].tok, "unterminated conditional directive")
+    error_tok(
+      self.conds[self.conds.length() - 1].tok,
+      "unterminated conditional directive",
+    )
   }
   self.out
 }

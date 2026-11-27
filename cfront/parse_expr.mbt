@@ -45,7 +45,12 @@ fn new_add(lhs : Node, rhs : Node, tok : Token) -> Node {
       return new_add(rhs, lhs, tok)
     }
   }
-  let r = new_binary(NMul, new_cast(rhs, ty_long()), ptr_elem_size_node(lt, tok), tok)
+  let r = new_binary(
+    NMul,
+    new_cast(rhs, ty_long()),
+    ptr_elem_size_node(lt, tok),
+    tok,
+  )
   let n = new_binary(NAdd, lhs, r, tok)
   n
 }
@@ -60,7 +65,12 @@ fn new_sub(lhs : Node, rhs : Node, tok : Token) -> Node {
     return new_binary(NSub, lhs, rhs, tok)
   }
   if lt.base is Some(_) && rt.is_integer() {
-    let r = new_binary(NMul, new_cast(rhs, ty_long()), ptr_elem_size_node(lt, tok), tok)
+    let r = new_binary(
+      NMul,
+      new_cast(rhs, ty_long()),
+      ptr_elem_size_node(lt, tok),
+      tok,
+    )
     add_type(r)
     let n = new_binary(NSub, lhs, r, tok)
     n.ty = Some(lt)
@@ -94,7 +104,12 @@ fn Parser::to_assign(self : Parser, binary : Node) -> Node {
   let l = binary.l()
   if l.kind == NMember && l.member.unwrap().is_bitfield {
     let tmp = self.new_tmp_var(pointer_to(l.l().t()), tok)
-    let e1 = new_binary(NAssign, new_var_node(tmp, tok), new_unary(NAddr, l.l(), tok), tok)
+    let e1 = new_binary(
+      NAssign,
+      new_var_node(tmp, tok),
+      new_unary(NAddr, l.l(), tok),
+      tok,
+    )
     let m1 = new_unary(NMember, new_deref(new_var_node(tmp, tok), tok), tok)
     m1.member = l.member
     let m2 = new_unary(NMember, new_deref(new_var_node(tmp, tok), tok), tok)
@@ -105,11 +120,21 @@ fn Parser::to_assign(self : Parser, binary : Node) -> Node {
   }
   if l.kind == NVar {
     // no need for a temporary pointer
-    let op = mk_op(binary.kind, new_var_node(l.obj.unwrap(), tok), binary.r(), tok)
+    let op = mk_op(
+      binary.kind,
+      new_var_node(l.obj.unwrap(), tok),
+      binary.r(),
+      tok,
+    )
     return new_binary(NAssign, new_var_node(l.obj.unwrap(), tok), op, tok)
   }
   let tmp = self.new_tmp_var(pointer_to(l.t()), tok)
-  let e1 = new_binary(NAssign, new_var_node(tmp, tok), new_unary(NAddr, l, tok), tok)
+  let e1 = new_binary(
+    NAssign,
+    new_var_node(tmp, tok),
+    new_unary(NAddr, l, tok),
+    tok,
+  )
   let lhs2 = new_deref(new_var_node(tmp, tok), tok)
   let rhs_inner = new_deref(new_var_node(tmp, tok), tok)
   let opn = mk_op(binary.kind, rhs_inner, binary.r(), tok)
@@ -402,11 +427,15 @@ fn Parser::unary(self : Parser) -> Node {
       }
       "++" => {
         let _ = self.next()
-        return self.to_assign(new_binary(NAdd, self.unary(), new_num(1L, tok), tok))
+        return self.to_assign(
+          new_binary(NAdd, self.unary(), new_num(1L, tok), tok),
+        )
       }
       "--" => {
         let _ = self.next()
-        return self.to_assign(new_binary(NSub, self.unary(), new_num(1L, tok), tok))
+        return self.to_assign(
+          new_binary(NSub, self.unary(), new_num(1L, tok), tok),
+        )
       }
       "&&" => {
         // GNU labels as values
@@ -434,7 +463,12 @@ fn Parser::unary(self : Parser) -> Node {
 }
 
 ///|
-fn Parser::new_inc_dec(self : Parser, node : Node, tok : Token, addend : Int64) -> Node {
+fn Parser::new_inc_dec(
+  self : Parser,
+  node : Node,
+  tok : Token,
+  addend : Int64,
+) -> Node {
   add_type(node)
   let ty = node.t()
   let a = self.to_assign(new_binary(NAdd, node, new_num(addend, tok), tok))
@@ -594,7 +628,9 @@ fn Parser::generic_selection(self : Parser) -> Node {
   match ret {
     Some(n) => n
     None => {
-      error_tok(tok, "controlling expression type not compatible with any generic association type")
+      error_tok(
+        tok, "controlling expression type not compatible with any generic association type",
+      )
       ctrl
     }
   }
@@ -777,7 +813,15 @@ fn Parser::primary(self : Parser) -> Node {
         match sc.enum_ty {
           Some(ety) => {
             let n = new_num(sc.enum_val, tok)
-            n.ty = Some(if ety.size == 8 { ty_long() } else if ety.is_unsigned { ty_uint() } else { ty_int() })
+            n.ty = Some(
+              if ety.size == 8 {
+                ty_long()
+              } else if ety.is_unsigned {
+                ty_uint()
+              } else {
+                ty_int()
+              },
+            )
             return n
           }
           None => ()

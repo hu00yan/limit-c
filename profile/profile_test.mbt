@@ -57,7 +57,9 @@ test "soa without structs is rejected" {
 ///|
 test "parameter soa needs explicit abi opt-in" {
   let ok = try {
-    let _ = Profile::parse("[rules]\nsoa = \"error\"\n[soa]\nstructs = [\"A\"]\n")
+    let _ = Profile::parse(
+      "[rules]\nsoa = \"error\"\n[soa]\nstructs = [\"A\"]\n",
+    )
     true
   } catch {
     _ => false

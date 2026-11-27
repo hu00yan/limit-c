@@ -329,19 +329,19 @@ test "Relational Expr Parse Test" {
   // Setup variables
   let ctype_int = CType::int()
   let _ = ctx
-  ..add_var("x", ctype_int)
-  ..add_var("y", ctype_int)
-  ..add_var("a", ctype_int)
-  ..add_var("b", ctype_int)
-  ..add_var("m", ctype_int)
-  ..add_var("n", ctype_int)
-  ..add_var("p", ctype_int)
-  ..add_var("q", ctype_int)
-  ..add_var("z", ctype_int)
-  ..add_var("c", ctype_int)
-  ..add_var("i", ctype_int)
-  ..add_var("j", ctype_int)
-  ..add_var("k", ctype_int)
+    ..add_var("x", ctype_int)
+    ..add_var("y", ctype_int)
+    ..add_var("a", ctype_int)
+    ..add_var("b", ctype_int)
+    ..add_var("m", ctype_int)
+    ..add_var("n", ctype_int)
+    ..add_var("p", ctype_int)
+    ..add_var("q", ctype_int)
+    ..add_var("z", ctype_int)
+    ..add_var("c", ctype_int)
+    ..add_var("i", ctype_int)
+    ..add_var("j", ctype_int)
+    ..add_var("k", ctype_int)
 
   // Parse `x` (no relational operation)
   let (relational_expr, rest) = ctx.parse_relational_expr(ctx.tokens)
@@ -568,26 +568,30 @@ test "Relational Expr Parse Error Test" {
   let code_err1 = "p1 < p2"
   let ctx_err1 = Context::new(code=code_err1)
   let point_fields = [
-    { name: "x", ctype: CType::int(), bit_width: None },
-    { name: "y", ctype: CType::int(), bit_width: None },
+    { name: "x", ctype: CType::int(), bit_width: None, },
+    { name: "y", ctype: CType::int(), bit_width: None, },
   ]
   let point_struct = CType::struct_type("Point", point_fields)
   ctx_err1.add_var("p1", point_struct)
   ctx_err1.add_var("p2", point_struct)
-  let r = try Ok(ctx_err1.parse_relational_expr(ctx_err1.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err1.parse_relational_expr(ctx_err1.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: struct > struct (incompatible types)
   let code_err2 = "p1 > p2"
   let ctx_err2 = Context::new(code=code_err2)
   let point_fields = [
-    { name: "x", ctype: CType::int(), bit_width: None },
-    { name: "y", ctype: CType::int(), bit_width: None },
+    { name: "x", ctype: CType::int(), bit_width: None, },
+    { name: "y", ctype: CType::int(), bit_width: None, },
   ]
   let point_struct = CType::struct_type("Point", point_fields)
   ctx_err2.add_var("p1", point_struct)
   ctx_err2.add_var("p2", point_struct)
-  let r = try Ok(ctx_err2.parse_relational_expr(ctx_err2.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err2.parse_relational_expr(ctx_err2.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: void <= int (incompatible types)
@@ -595,7 +599,9 @@ test "Relational Expr Parse Error Test" {
   let ctx_err3 = Context::new(code=code_err3)
   ctx_err3.add_var("v", CType::void_())
   ctx_err3.add_var("x", CType::int())
-  let r = try Ok(ctx_err3.parse_relational_expr(ctx_err3.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err3.parse_relational_expr(ctx_err3.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: int >= void (incompatible types)
@@ -603,33 +609,39 @@ test "Relational Expr Parse Error Test" {
   let ctx_err4 = Context::new(code=code_err4)
   ctx_err4.add_var("x", CType::int())
   ctx_err4.add_var("v", CType::void_())
-  let r = try Ok(ctx_err4.parse_relational_expr(ctx_err4.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err4.parse_relational_expr(ctx_err4.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: struct < int (left operand not comparable)
   let code_err5 = "s < i"
   let ctx_err5 = Context::new(code=code_err5)
   let point_fields = [
-    { name: "x", ctype: CType::int(), bit_width: None },
-    { name: "y", ctype: CType::int(), bit_width: None },
+    { name: "x", ctype: CType::int(), bit_width: None, },
+    { name: "y", ctype: CType::int(), bit_width: None, },
   ]
   let point_struct = CType::struct_type("Point", point_fields)
   ctx_err5.add_var("s", point_struct)
   ctx_err5.add_var("i", CType::int())
-  let r = try Ok(ctx_err5.parse_relational_expr(ctx_err5.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err5.parse_relational_expr(ctx_err5.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: int > struct (right operand not comparable)
   let code_err6 = "i > s"
   let ctx_err6 = Context::new(code=code_err6)
   let point_fields = [
-    { name: "x", ctype: CType::int(), bit_width: None },
-    { name: "y", ctype: CType::int(), bit_width: None },
+    { name: "x", ctype: CType::int(), bit_width: None, },
+    { name: "y", ctype: CType::int(), bit_width: None, },
   ]
   let point_struct = CType::struct_type("Point", point_fields)
   ctx_err6.add_var("i", CType::int())
   ctx_err6.add_var("s", point_struct)
-  let r = try Ok(ctx_err6.parse_relational_expr(ctx_err6.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err6.parse_relational_expr(ctx_err6.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 }
 
@@ -739,13 +751,13 @@ test "RelationalExpr Constant Eval Test" {
   let rest = next_check_point(rest)
   let (relational_expr, rest) = ctx.parse_relational_expr(rest)
   assert_false(relational_expr.is_constant())
-  let r = try Ok(relational_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(relational_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: `20 > y` (contains variable, not constant)
   let rest = next_check_point(rest)
   let (relational_expr, _rest) = ctx.parse_relational_expr(rest)
   assert_false(relational_expr.is_constant())
-  let r = try Ok(relational_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(relational_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

@@ -2,9 +2,9 @@
 // compiler-rt UBSan runtime (__ubsan_handle_*), same ABI as clang.
 
 ///|
-fn ilog2(n : Int) -> Int {
+fn ilog2(n : Int32) -> Int32 {
   let mut k = 0
-  while (1 << (k + 1)) <= n {
+  while 1 << (k + 1) <= n {
     k += 1
   }
   k
@@ -71,7 +71,7 @@ fn escape_str_utf8(s : String) -> String {
     if c == '"'.to_int() || c == '\\'.to_int() || c < 32 || c >= 127 {
       sb.write_string("\\" + hex2(c))
     } else {
-      sb.write_char(Int::unsafe_to_char(c))
+      sb.write_char(Int32::unsafe_to_char(c))
     }
   }
   sb.to_string()
@@ -106,7 +106,9 @@ fn IRGen::ub_check(
   self.intrinsic(h, "declare void @\{h}(\{params.join(", ")})\{noret}")
   let lbad = self.fresh_label("ubsan.fail")
   let lok = self.fresh_label("ubsan.cont")
-  self.emit_term("br i1 \{bad}, label %\{lbad}, label %\{lok}, !prof !{!\"branch_weights\", i32 1, i32 1048575}")
+  self.emit_term(
+    "br i1 \{bad}, label %\{lbad}, label %\{lok}, !prof !{!\"branch_weights\", i32 1, i32 1048575}",
+  )
   self.label(lbad)
   let as_ = ["ptr \{data}"]
   for a in args {
@@ -123,7 +125,14 @@ fn IRGen::ub_check(
 
 ///|
 /// Checked signed add/sub/mul. Returns the result value.
-fn IRGen::ub_arith(self : IRGen, n : Node, op : String, t : CType, a : String, b : String) -> String {
+fn IRGen::ub_arith(
+  self : IRGen,
+  n : Node,
+  op : String,
+  t : CType,
+  a : String,
+  b : String,
+) -> String {
   let ty = t.llty()
   let intr = "llvm.s\{op}.with.overflow.\{ty}"
   self.intrinsic(intr, "declare { \{ty}, i1 } @\{intr}(\{ty}, \{ty})")
@@ -146,7 +155,14 @@ fn IRGen::ub_arith(self : IRGen, n : Node, op : String, t : CType, a : String, b
 }
 
 ///|
-fn IRGen::ub_divrem(self : IRGen, n : Node, t : CType, a : String, b : String, signed : Bool) -> Unit {
+fn IRGen::ub_divrem(
+  self : IRGen,
+  n : Node,
+  t : CType,
+  a : String,
+  b : String,
+  signed : Bool,
+) -> Unit {
   let ty = t.llty()
   let z = self.fresh()
   self.emit("\{z} = icmp eq \{ty} \{b}, 0")
@@ -164,16 +180,28 @@ fn IRGen::ub_divrem(self : IRGen, n : Node, t : CType, a : String, b : String, s
     bad = c4
   }
   let data = self.ub_data(n, [t])
-  self.ub_check(bad, "__ubsan_handle_divrem_overflow", data, [self.ub_value(a, t), self.ub_value(b, t)])
+  self.ub_check(bad, "__ubsan_handle_divrem_overflow", data, [
+    self.ub_value(a, t),
+    self.ub_value(b, t),
+  ])
 }
 
 ///|
-fn IRGen::ub_shift(self : IRGen, n : Node, t : CType, a : String, b : String) -> Unit {
+fn IRGen::ub_shift(
+  self : IRGen,
+  n : Node,
+  t : CType,
+  a : String,
+  b : String,
+) -> Unit {
   let ty = t.llty()
   let c = self.fresh()
   self.emit("\{c} = icmp uge \{ty} \{b}, \{t.bits()}")
   let data = self.ub_data(n, [t, t])
-  self.ub_check(c, "__ubsan_handle_shift_out_of_bounds", data, [self.ub_value(a, t), self.ub_value(b, t)])
+  self.ub_check(c, "__ubsan_handle_shift_out_of_bounds", data, [
+    self.ub_value(a, t),
+    self.ub_value(b, t),
+  ])
 }
 
 ///|

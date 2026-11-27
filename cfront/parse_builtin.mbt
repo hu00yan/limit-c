@@ -68,16 +68,27 @@ fn Parser::builtin_call(self : Parser) -> Node {
       }
       return mk("bswap", ty, [new_cast(a[0], ty)])
     }
-    "__builtin_clz" | "__builtin_ctz" | "__builtin_popcount" | "__builtin_parity"
-    | "__builtin_ffs" | "__builtin_clrsb" => {
+    "__builtin_clz"
+    | "__builtin_ctz"
+    | "__builtin_popcount"
+    | "__builtin_parity"
+    | "__builtin_ffs"
+    | "__builtin_clrsb" => {
       let a = self.builtin_args()
       return mk(name.view(start_offset=10).to_string(), ty_int(), [
         new_cast(a[0], ty_uint()),
       ])
     }
-    "__builtin_clzl" | "__builtin_ctzl" | "__builtin_popcountl" | "__builtin_parityl"
-    | "__builtin_ffsl" | "__builtin_clzll" | "__builtin_ctzll" | "__builtin_popcountll"
-    | "__builtin_parityll" | "__builtin_ffsll" => {
+    "__builtin_clzl"
+    | "__builtin_ctzl"
+    | "__builtin_popcountl"
+    | "__builtin_parityl"
+    | "__builtin_ffsl"
+    | "__builtin_clzll"
+    | "__builtin_ctzll"
+    | "__builtin_popcountll"
+    | "__builtin_parityll"
+    | "__builtin_ffsll" => {
       let a = self.builtin_args()
       let mut b = name.view(start_offset=10).to_string()
       while b.has_suffix("l") {
@@ -159,7 +170,10 @@ fn Parser::builtin_call(self : Parser) -> Node {
     }
     "__sync_lock_release" => {
       let a = self.builtin_args()
-      return mk("atomic_store", ty_void(), [a[0], new_cast(new_num(0L, tok), a[0].t().elem())])
+      return mk("atomic_store", ty_void(), [
+        a[0],
+        new_cast(new_num(0L, tok), a[0].t().elem()),
+      ])
     }
     "__atomic_load_n" => {
       let a = self.builtin_args()
@@ -167,11 +181,17 @@ fn Parser::builtin_call(self : Parser) -> Node {
     }
     "__atomic_store_n" => {
       let a = self.builtin_args()
-      return mk("atomic_store", ty_void(), [a[0], new_cast(a[1], a[0].t().elem())])
+      return mk("atomic_store", ty_void(), [
+        a[0],
+        new_cast(a[1], a[0].t().elem()),
+      ])
     }
     "__atomic_exchange_n" => {
       let a = self.builtin_args()
-      return mk("rmw:xchg:old", a[0].t().elem(), [a[0], new_cast(a[1], a[0].t().elem())])
+      return mk("rmw:xchg:old", a[0].t().elem(), [
+        a[0],
+        new_cast(a[1], a[0].t().elem()),
+      ])
     }
     "__atomic_compare_exchange_n" => {
       let a = self.builtin_args()
@@ -192,7 +212,10 @@ fn Parser::builtin_call(self : Parser) -> Node {
   for o in ops {
     let (cop, lop) = o
     let old_forms = ["__sync_fetch_and_" + cop, "__atomic_fetch_" + cop]
-    let new_forms = ["__sync_" + cop + "_and_fetch", "__atomic_" + cop + "_fetch"]
+    let new_forms = [
+      "__sync_" + cop + "_and_fetch",
+      "__atomic_" + cop + "_fetch",
+    ]
     for f in old_forms {
       if name == f {
         let a = self.builtin_args()
@@ -214,7 +237,10 @@ fn Parser::builtin_call(self : Parser) -> Node {
   }
   if name == "__sync_lock_test_and_set" {
     let a = self.builtin_args()
-    return mk("rmw:xchg:old", a[0].t().elem(), [a[0], new_cast(a[1], a[0].t().elem())])
+    return mk("rmw:xchg:old", a[0].t().elem(), [
+      a[0],
+      new_cast(a[1], a[0].t().elem()),
+    ])
   }
   // __builtin_foo -> foo (libc function), declared implicitly if needed
   if name.has_prefix("__builtin_") {
@@ -240,11 +266,22 @@ fn Parser::builtin_call(self : Parser) -> Node {
 ///|
 fn builtin_libc_ret(name : String) -> CType {
   match name {
-    "memcpy" | "memmove" | "memset" | "strcpy" | "strncpy" | "strcat" | "strchr"
-    | "strrchr" | "strstr" | "malloc" | "calloc" | "realloc" | "stpcpy" =>
-      pointer_to(ty_void())
+    "memcpy"
+    | "memmove"
+    | "memset"
+    | "strcpy"
+    | "strncpy"
+    | "strcat"
+    | "strchr"
+    | "strrchr"
+    | "strstr"
+    | "malloc"
+    | "calloc"
+    | "realloc"
+    | "stpcpy" => pointer_to(ty_void())
     "strlen" => ty_ulong()
-    "fabs" | "sqrt" | "floor" | "ceil" | "copysign" | "log" | "exp" | "pow" => ty_double()
+    "fabs" | "sqrt" | "floor" | "ceil" | "copysign" | "log" | "exp" | "pow" =>
+      ty_double()
     "fabsf" | "sqrtf" | "copysignf" => ty_float()
     _ => ty_int()
   }

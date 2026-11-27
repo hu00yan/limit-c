@@ -230,9 +230,9 @@ test "CastExpr Explicit Cast Parse Test" {
 
   // Setup variables
   let _ = ctx
-  ..add_var("x", CType::int())
-  ..add_var("ptr", CType::void_().ptr_to())
-  ..add_var("p", CType::int().ptr_to())
+    ..add_var("x", CType::int())
+    ..add_var("ptr", CType::void_().ptr_to())
+    ..add_var("p", CType::int().ptr_to())
 
   // Parse `(int)3.14`
   let (cast_expr, rest) = ctx.parse_cast_expr(ctx.tokens)
@@ -390,15 +390,15 @@ test "CastExpr Parse Test" {
   let ctype_int = CType::int()
   let ctype_double = CType::double()
   let _ = ctx
-  ..add_var("x", ctype_int)
-  ..add_var("y", ctype_int)
-  ..add_var("ptr", ctype_int.ptr_to())
-  ..add_var("z", ctype_double)
-  ..add_var("i", ctype_int)
-  ..add_var("j", ctype_int)
-  ..add_var("var", ctype_int)
-  ..add_var("flag", ctype_int)
-  ..add_var("cond", ctype_int)
+    ..add_var("x", ctype_int)
+    ..add_var("y", ctype_int)
+    ..add_var("ptr", ctype_int.ptr_to())
+    ..add_var("z", ctype_double)
+    ..add_var("i", ctype_int)
+    ..add_var("j", ctype_int)
+    ..add_var("var", ctype_int)
+    ..add_var("flag", ctype_int)
+    ..add_var("cond", ctype_int)
 
   // Parse `x`
   let (cast_expr, rest) = ctx.parse_cast_expr(ctx.tokens)
@@ -746,55 +746,55 @@ test "CastExpr Constant Eval Test" {
   let rest = next_check_point(rest)
   let (cast_expr, rest) = ctx.parse_cast_expr(rest)
   assert_true(cast_expr.is_constant())
-  let r = try Ok(cast_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(cast_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: double literal (cast_to is double, not integer)
   let rest = next_check_point(rest)
   let (cast_expr, rest) = ctx.parse_cast_expr(rest)
   assert_true(cast_expr.is_constant())
-  let r = try Ok(cast_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(cast_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: (float)42 - explicit cast to float (not integer type)
   let rest = next_check_point(rest)
   let (cast_expr, rest) = ctx.parse_cast_expr(rest)
   assert_true(cast_expr.is_constant())
-  let r = try Ok(cast_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(cast_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: (double)100 - explicit cast to double (not integer type)
   let rest = next_check_point(rest)
   let (cast_expr, rest) = ctx.parse_cast_expr(rest)
   assert_true(cast_expr.is_constant())
-  let r = try Ok(cast_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(cast_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: variable is not constant
   let rest = next_check_point(rest)
   let (cast_expr, rest) = ctx.parse_cast_expr(rest)
   assert_false(cast_expr.is_constant())
-  let r = try Ok(cast_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(cast_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: pre-increment is not constant
   let rest = next_check_point(rest)
   let (cast_expr, rest) = ctx.parse_cast_expr(rest)
   assert_false(cast_expr.is_constant())
-  let r = try Ok(cast_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(cast_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: pre-decrement is not constant
   let rest = next_check_point(rest)
   let (cast_expr, rest) = ctx.parse_cast_expr(rest)
   assert_false(cast_expr.is_constant())
-  let r = try Ok(cast_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(cast_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: (int)x - cast of variable is not constant
   let rest = next_check_point(rest)
   let (cast_expr, _rest) = ctx.parse_cast_expr(rest)
   assert_false(cast_expr.is_constant())
-  let r = try Ok(cast_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(cast_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

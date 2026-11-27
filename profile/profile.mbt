@@ -5,11 +5,12 @@
 //   error - assumed; violations are compile errors
 
 ///|
+#derive(Debug, Eq)
 pub(all) enum Level {
   Off
   Warn
   Error
-} derive(Debug, Eq)
+}
 
 ///|
 pub fn Level::parse(s : String) -> Level? {
@@ -31,7 +32,7 @@ pub struct Profile {
   mut name : String
   rules : Map[String, Level]
   mut soa_structs : Array[String]
-  mut opt_level : Int // -1: use command line
+  mut opt_level : Int32 // -1: use command line
   mut pipeline : String
   mut superopt : Level
   mut mlgo_inliner : Level
@@ -84,9 +85,10 @@ pub fn Profile::level(self : Profile, rule : String) -> Level {
 }
 
 ///|
+#derive(Debug)
 pub suberror ProfileError {
   ProfileError(String)
-} derive(Debug)
+}
 
 ///|
 fn level_of(v : TomlValue, key : String) -> Level raise ProfileError {
@@ -98,13 +100,16 @@ fn level_of(v : TomlValue, key : String) -> Level raise ProfileError {
   }
   match Level::parse(s) {
     Some(l) => l
-    None => raise ProfileError("\{key}: unknown level '\{s}' (expected off/warn/error)")
+    None =>
+      raise ProfileError(
+        "\{key}: unknown level '\{s}' (expected off/warn/error)",
+      )
   }
 }
 
 ///|
 pub fn Profile::parse(text : String) -> Profile raise ProfileError {
-  let kv = try parse_toml(text) catch {
+  let kv = parse_toml(text) catch {
     TomlError(line, msg) => raise ProfileError("line \{line}: \{msg}")
   }
   let p = Profile::default()
@@ -118,18 +123,22 @@ pub fn Profile::parse(text : String) -> Profile raise ProfileError {
       "soa.structs" =>
         match v {
           TArr(xs) =>
-            p.soa_structs = xs.map(x => match x {
-              TStr(s) => s
-              _ => ""
+            p.soa_structs = xs.map(x => {
+              match x {
+                TStr(s) => s
+                _ => ""
+              }
             })
           _ => raise ProfileError("soa.structs must be an array of strings")
         }
       "restricted.files" | "restricted.functions" =>
         match v {
           TArr(xs) => {
-            let a = xs.map(x => match x {
-              TStr(s) => s
-              _ => ""
+            let a = xs.map(x => {
+              match x {
+                TStr(s) => s
+                _ => ""
+              }
             })
             if k == "restricted.files" {
               p.restricted_files = a
@@ -162,13 +171,16 @@ pub fn Profile::parse(text : String) -> Profile raise ProfileError {
           TStr(s) => p.pgo_profile = s
           _ => raise ProfileError("opt.pgo-profile must be a string")
         }
-      _ if k.has_prefix("opt.") && known_opt_flags.contains(k.view(start_offset=4).to_string()) =>
+      _ if k.has_prefix("opt.") &&
+        known_opt_flags.contains(k.view(start_offset=4).to_string()) =>
         p.opt_flags[k.view(start_offset=4).to_string()] = level_of(v, k)
       _ =>
         if k.has_prefix("rules.") {
           let r = k.view(start_offset=6).to_string()
           if !known_rules.contains(r) {
-            raise ProfileError("unknown rule '\{r}' (known: \{known_rules.join(", ")})")
+            raise ProfileError(
+              "unknown rule '\{r}' (known: \{known_rules.join(", ")})",
+            )
           }
           p.rules[r] = level_of(v, k)
         } else {
@@ -177,7 +189,9 @@ pub fn Profile::parse(text : String) -> Profile raise ProfileError {
     }
   }
   if p.level("soa") != Off && p.soa_structs.length() == 0 {
-    raise ProfileError("rules.soa is enabled but soa.structs is empty (SoA is per-struct opt-in)")
+    raise ProfileError(
+      "rules.soa is enabled but soa.structs is empty (SoA is per-struct opt-in)",
+    )
   }
   if p.level("soa") != Off && p.soa_abi != "params" {
     raise ProfileError(
@@ -191,13 +205,13 @@ pub fn Profile::parse(text : String) -> Profile raise ProfileError {
 
 ///|
 pub fn Profile::load(path : String) -> Profile {
-  let text = try @fs.read_file_to_string(path) catch {
+  let text = @fs.read_file_to_string(path) catch {
     _ => {
       @cfront.die("cannot read profile \{path}")
       ""
     }
   }
-  try Profile::parse(text) catch {
+  Profile::parse(text) catch {
     ProfileError(msg) => {
       @cfront.die("\{path}: \{msg}")
       Profile::default()
@@ -219,7 +233,11 @@ pub fn Profile::apply_gen(self : Profile, g : @cfront.GenOptions) -> Unit {
 /// Run the profile's checks. Prints diagnostics; returns the number of errors.
 /// Where a `warn` rule is violated, the corresponding assumption is dropped
 /// (so the generated code stays correct).
-pub fn Profile::lint(self : Profile, globals : Array[@cfront.Obj], g : @cfront.GenOptions) -> Int {
+pub fn Profile::lint(
+  self : Profile,
+  globals : Array[@cfront.Obj],
+  g : @cfront.GenOptions,
+) -> Int32 {
   let mut errors = 0
   let report = fn(level : Level, ds : Array[@cfront.Diag]) -> Unit {
     for d in ds {
@@ -270,7 +288,7 @@ pub fn Profile::lint(self : Profile, globals : Array[@cfront.Obj], g : @cfront.G
 /// Simple glob: `*` matches any run of characters (including `/`). A pattern
 /// without `/` is matched against the basename too.
 pub fn glob_match(pat : String, path : String) -> Bool {
-  fn go(p : Array[Char], i : Int, s : Array[Char], j : Int) -> Bool {
+  fn go(p : Array[Char], i : Int32, s : Array[Char], j : Int32) -> Bool {
     if i == p.length() {
       return j == s.length()
     }
@@ -289,13 +307,18 @@ pub fn glob_match(pat : String, path : String) -> Bool {
     None => path
   }
   let pc = pat.to_array()
-  go(pc, 0, path.to_array(), 0) || go(pc, 0, base.to_array(), 0) ||
+  go(pc, 0, path.to_array(), 0) ||
+  go(pc, 0, base.to_array(), 0) ||
   go(["*", "/"].map(x => x.to_array()[0]) + pc, 0, path.to_array(), 0)
 }
 
 ///|
 /// Configure restricted mode for one input file.
-pub fn Profile::apply_restricted(self : Profile, g : @cfront.GenOptions, file : String) -> Unit {
+pub fn Profile::apply_restricted(
+  self : Profile,
+  g : @cfront.GenOptions,
+  file : String,
+) -> Unit {
   g.restricted_file = self.restricted_files.iter().any(p => glob_match(p, file))
   g.restricted_fns = self.restricted_functions
 }

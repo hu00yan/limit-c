@@ -318,14 +318,14 @@ test "Conditional Expr Parse Test" {
 
   // Setup variables
   let _ = ctx
-  ..add_var("x", CType::int())
-  ..add_var("a", CType::int())
-  ..add_var("b", CType::int())
-  ..add_var("c", CType::int())
-  ..add_var("d", CType::int())
-  ..add_var("e", CType::int())
-  ..add_var("y", CType::int())
-  ..add_var("flag", CType::int())
+    ..add_var("x", CType::int())
+    ..add_var("a", CType::int())
+    ..add_var("b", CType::int())
+    ..add_var("c", CType::int())
+    ..add_var("d", CType::int())
+    ..add_var("e", CType::int())
+    ..add_var("y", CType::int())
+    ..add_var("flag", CType::int())
 
   // Parse `x` (no conditional operation)
   let (cond_expr, rest) = ctx.parse_conditional_expr(ctx.tokens)
@@ -480,22 +480,26 @@ test "Conditional Expr Parse Error Test" {
   let code_err1 = "x > 0 ? p : i"
   let ctx_err1 = Context::new(code=code_err1)
   let point_fields = [
-    { name: "x", ctype: CType::int(), bit_width: None },
-    { name: "y", ctype: CType::int(), bit_width: None },
+    { name: "x", ctype: CType::int(), bit_width: None, },
+    { name: "y", ctype: CType::int(), bit_width: None, },
   ]
   let point_struct = CType::struct_type("Point", point_fields)
   let _ = ctx_err1
-  ..add_var("x", CType::int())
-  ..add_var("p", point_struct)
-  ..add_var("i", CType::int())
-  let r = try Ok(ctx_err1.parse_conditional_expr(ctx_err1.tokens)) catch { e => Err(e) }
+    ..add_var("x", CType::int())
+    ..add_var("p", point_struct)
+    ..add_var("i", CType::int())
+  let r = Ok(ctx_err1.parse_conditional_expr(ctx_err1.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: missing colon
   let code_err2 = "x > 0 ? 1"
   let ctx_err2 = Context::new(code=code_err2)
   ctx_err2.add_var("x", CType::int())
-  let r = try Ok(ctx_err2.parse_conditional_expr(ctx_err2.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err2.parse_conditional_expr(ctx_err2.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 }
 
@@ -555,13 +559,13 @@ test "Conditional Expr Constant Eval Test" {
   let rest = next_check_point(rest)
   let (cond_expr, rest) = ctx.parse_conditional_expr(rest)
   assert_false(cond_expr.is_constant())
-  let r = try Ok(cond_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(cond_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: conditional with variable is not constant
   let rest = next_check_point(rest)
   let (cond_expr, _rest) = ctx.parse_conditional_expr(rest)
   assert_false(cond_expr.is_constant())
-  let r = try Ok(cond_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(cond_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

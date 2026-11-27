@@ -175,14 +175,14 @@ test "Expr Parse Test" {
 
   // Setup variables
   let _ = ctx
-  ..add_var("x", CType::int())
-  ..add_var("y", CType::int())
-  ..add_var("z", CType::int())
-  ..add_var("i", CType::int())
-  ..add_var("j", CType::int())
-  ..add_var("a", CType::int())
-  ..add_var("b", CType::int())
-  ..add_var("c", CType::int())
+    ..add_var("x", CType::int())
+    ..add_var("y", CType::int())
+    ..add_var("z", CType::int())
+    ..add_var("i", CType::int())
+    ..add_var("j", CType::int())
+    ..add_var("a", CType::int())
+    ..add_var("b", CType::int())
+    ..add_var("c", CType::int())
 
   // Parse `x` (single expression)
   let (expr, rest) = ctx.parse_expr(ctx.tokens)
@@ -280,14 +280,14 @@ test "Expr Parse Error Test" {
   // Error test: empty expression
   let code_err1 = ""
   let ctx_err1 = Context::new(code=code_err1)
-  let r = try Ok(ctx_err1.parse_expr(ctx_err1.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err1.parse_expr(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: comma without right-hand side
   let code_err2 = "x,"
   let ctx_err2 = Context::new(code=code_err2)
   ctx_err2.add_var("x", CType::int())
-  let r = try Ok(ctx_err2.parse_expr(ctx_err2.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err2.parse_expr(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -300,7 +300,7 @@ test "Expr Eval Empty Internal Branch Test" {
     ctype: CType::int(),
     tokens: ctx.tokens[0:1],
   }
-  let r = try Ok(expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -341,20 +341,20 @@ test "Expr Eval Test" {
   let rest = next_check_point(rest)
   let (expr, rest) = ctx.parse_expr(rest)
   assert_false(expr.is_constant())
-  let r = try Ok(expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: comma expression with variable is not constant
   let rest = next_check_point(rest)
   let (expr, rest) = ctx.parse_expr(rest)
   assert_false(expr.is_constant())
-  let r = try Ok(expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: assignment in comma expression is not constant
   let rest = next_check_point(rest)
   let (expr, _rest) = ctx.parse_expr(rest)
   assert_false(expr.is_constant())
-  let r = try Ok(expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

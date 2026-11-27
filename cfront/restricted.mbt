@@ -63,7 +63,9 @@ fn is_charlike(t : CType) -> Bool {
 fn same_object_type(a : CType, b : CType) -> Bool {
   if a.kind != b.kind || a.size != b.size {
     // int vs enum of the same size is fine
-    return (a.kind == TEnum || a.kind == TInt) && (b.kind == TEnum || b.kind == TInt) && a.size == b.size
+    return (a.kind == TEnum || a.kind == TInt) &&
+      (b.kind == TEnum || b.kind == TInt) &&
+      a.size == b.size
   }
   match a.kind {
     TStruct | TUnion => a.tag == b.tag
@@ -75,7 +77,8 @@ fn same_object_type(a : CType, b : CType) -> Bool {
 ///|
 let restricted_alloc_fns : Array[String] = [
   "malloc", "calloc", "realloc", "free", "strdup", "strndup", "posix_memalign", "aligned_alloc",
-  "valloc", "memalign", "pvalloc", "reallocarray", "alloca", "mmap", "munmap", "sbrk", "brk",
+  "valloc", "memalign", "pvalloc", "reallocarray", "alloca", "mmap", "munmap", "sbrk",
+  "brk",
 ]
 
 ///|
@@ -93,30 +96,32 @@ pub fn lint_restricted(globals : Array[Obj]) -> Array[Diag] {
       continue
     }
     // aliasing: any call (from anywhere in this TU) into a restricted function
-    walk(g.body, n => if n.kind == NFuncall && n.l().kind == NVar {
-      match n.l().obj {
-        Some(callee) =>
-          if restricted.contains(callee.name) {
-            let seen : Map[String, Bool] = {}
-            for a in n.args {
-              if a.t().kind == TPtr {
-                match ptr_root(a) {
-                  Some(o) => {
-                    if seen.contains(o.llname) {
-                      out.push({
-                        tok: a.tok,
-                        rule: "restricted/no-alias",
-                        msg: "'\{o.name}' reaches two pointer parameters of restricted function '\{callee.name}' (its parameters are declared non-aliasing; \{callee.restricted_from})",
-                      })
+    walk(g.body, n => {
+      if n.kind == NFuncall && n.l().kind == NVar {
+        match n.l().obj {
+          Some(callee) =>
+            if restricted.contains(callee.name) {
+              let seen : Map[String, Bool] = {}
+              for a in n.args {
+                if a.t().kind == TPtr {
+                  match ptr_root(a) {
+                    Some(o) => {
+                      if seen.contains(o.llname) {
+                        out.push({
+                          tok: a.tok,
+                          rule: "restricted/no-alias",
+                          msg: "'\{o.name}' reaches two pointer parameters of restricted function '\{callee.name}' (its parameters are declared non-aliasing; \{callee.restricted_from})",
+                        })
+                      }
+                      seen[o.llname] = true
                     }
-                    seen[o.llname] = true
+                    None => ()
                   }
-                  None => ()
                 }
               }
             }
-          }
-        None => ()
+          None => ()
+        }
       }
     })
     if !g.is_restricted {
@@ -124,52 +129,78 @@ pub fn lint_restricted(globals : Array[Obj]) -> Array[Diag] {
     }
     for l in g.locals {
       if l.ty.kind == TVLA {
-        out.push(rdiag(g, l.tok, "no-dynamic-memory", "variable-length array '\{l.name}'"))
+        out.push(
+          rdiag(
+            g,
+            l.tok,
+            "no-dynamic-memory",
+            "variable-length array '\{l.name}'",
+          ),
+        )
       }
     }
-    walk(g.body, n => match n.kind {
-      NFuncall =>
-        if n.l().kind == NVar {
-          match n.l().obj {
-            Some(o) =>
-              if restricted_alloc_fns.contains(o.name) {
-                out.push(rdiag(g, n.tok, "no-dynamic-memory", "call to '\{o.name}'"))
-              }
-            None => ()
+    walk(g.body, n => {
+      match n.kind {
+        NFuncall =>
+          if n.l().kind == NVar {
+            match n.l().obj {
+              Some(o) =>
+                if restricted_alloc_fns.contains(o.name) {
+                  out.push(
+                    rdiag(g, n.tok, "no-dynamic-memory", "call to '\{o.name}'"),
+                  )
+                }
+              None => ()
+            }
           }
-        }
-      NBuiltin =>
-        if n.builtin == "alloca" {
-          out.push(rdiag(g, n.tok, "no-dynamic-memory", "call to '__builtin_alloca'"))
-        }
-      NAsm => out.push(rdiag(g, n.tok, "no-inline-asm", "inline assembly"))
-      NMember =>
-        if n.l().t().kind == TUnion {
-          out.push(rdiag(g, n.tok, "no-type-punning", "access to union member '\{n.member.unwrap().name}'"))
-        }
-      NCast => {
-        let to = n.t()
-        let from = n.l().t()
-        if to.kind == TPtr && from.kind == TPtr {
-          let a = to.elem()
-          let b = from.elem()
-          if !is_charlike(a) && !is_charlike(b) && a.kind != TFunc && b.kind != TFunc &&
-            !same_object_type(a, b) {
+        NBuiltin =>
+          if n.builtin == "alloca" {
+            out.push(
+              rdiag(g, n.tok, "no-dynamic-memory", "call to '__builtin_alloca'"),
+            )
+          }
+        NAsm => out.push(rdiag(g, n.tok, "no-inline-asm", "inline assembly"))
+        NMember =>
+          if n.l().t().kind == TUnion {
             out.push(
               rdiag(
                 g,
                 n.tok,
                 "no-type-punning",
-                "pointer cast from '\{type_name(from)}' to '\{type_name(to)}'",
+                "access to union member '\{n.member.unwrap().name}'",
               ),
             )
           }
-        } else if to.kind == TPtr && from.is_integer() &&
-          !(n.l().kind == NNum && n.l().ival == 0L) {
-          out.push(rdiag(g, n.tok, "no-layout-tricks", "integer-to-pointer cast"))
+        NCast => {
+          let to = n.t()
+          let from = n.l().t()
+          if to.kind == TPtr && from.kind == TPtr {
+            let a = to.elem()
+            let b = from.elem()
+            if !is_charlike(a) &&
+              !is_charlike(b) &&
+              a.kind != TFunc &&
+              b.kind != TFunc &&
+              !same_object_type(a, b) {
+              out.push(
+                rdiag(
+                  g,
+                  n.tok,
+                  "no-type-punning",
+                  "pointer cast from '\{type_name(from)}' to '\{type_name(to)}'",
+                ),
+              )
+            }
+          } else if to.kind == TPtr &&
+            from.is_integer() &&
+            !(n.l().kind == NNum && n.l().ival == 0L) {
+            out.push(
+              rdiag(g, n.tok, "no-layout-tricks", "integer-to-pointer cast"),
+            )
+          }
         }
+        _ => ()
       }
-      _ => ()
     })
   }
   out
@@ -203,13 +234,13 @@ fn type_name(t : CType) -> String {
 ///|
 pub struct GSoa {
   obj : Obj
-  n : Int // elements
-  stride : Int // sizeof(struct)
-  leaves : Array[(Int, CType)] // (byte offset in struct, scalar type)
+  n : Int32 // elements
+  stride : Int32 // sizeof(struct)
+  leaves : Array[(Int32, CType)] // (byte offset in struct, scalar type)
   // where each leaf lives: leaf offset -> (array suffix, element stride, offset in element)
-  place : Map[Int, (String, Int, Int)]
+  place : Map[Int32, (String, Int32, Int32)]
   // arrays to emit: (suffix, element stride, [(src offset, dst offset, size)])
-  groups : Array[(String, Int, Array[(Int, Int, Int)])]
+  groups : Array[(String, Int32, Array[(Int32, Int32, Int32)])]
 }
 
 ///|
@@ -221,13 +252,13 @@ fn full_soa(c : GSoa) -> GSoa {
     place[l.0] = (sfx, l.1.size, 0)
     groups.push((sfx, l.1.size, [(l.0, 0, l.1.size)]))
   }
-  { ..c, place, groups }
+  { ..c, place, groups, }
 }
 
 ///|
 /// Hot/cold split: hot leaves get their own arrays (SoA), the cold leaves stay
 /// together in one packed "cold" array of structs.
-fn hot_cold(c : GSoa, weight : Map[Int, Double]) -> GSoa {
+fn hot_cold(c : GSoa, weight : Map[Int32, Double]) -> GSoa {
   let mut mx = 0.0
   for l in c.leaves {
     mx = mx.max(weight.get(l.0).unwrap_or(0.0))
@@ -258,21 +289,26 @@ fn hot_cold(c : GSoa, weight : Map[Int, Double]) -> GSoa {
     }
     groups.push((".cold", cstride, cold))
   }
-  { ..c, place, groups }
+  { ..c, place, groups, }
 }
 
 ///|
 /// Static profile of leaf accesses: each access weighs 8^loop-depth.
-fn leaf_weights(globals : Array[Obj], c : GSoa, cands : Map[String, GSoa]) -> Map[Int, Double] {
-  let w : Map[Int, Double] = {}
-  fn go(n : Node?, depth : Int) -> Unit {
+fn leaf_weights(
+  globals : Array[Obj],
+  c : GSoa,
+  cands : Map[String, GSoa],
+) -> Map[Int32, Double] {
+  let w : Map[Int32, Double] = {}
+  fn go(n : Node?, depth : Int32) -> Unit {
     match n {
       None => ()
       Some(x) => {
         match gsoa_match(x, cands) {
           Some((g, off, _)) =>
             if g.obj.llname == c.obj.llname {
-              w[off] = w.get(off).unwrap_or(0.0) + (8.0).pow(depth.min(4).to_double())
+              w[off] = w.get(off).unwrap_or(0.0) +
+                8.0.pow(depth.min(4).to_double())
             }
           None => ()
         }
@@ -302,7 +338,12 @@ fn leaf_weights(globals : Array[Obj], c : GSoa, cands : Map[String, GSoa]) -> Ma
 }
 
 ///|
-fn soa_leaves(t : CType, base : Int, out : Array[(Int, CType)], arrays? : Bool = false) -> Bool {
+fn soa_leaves(
+  t : CType,
+  base : Int32,
+  out : Array[(Int32, CType)],
+  arrays~ : Bool = false,
+) -> Bool {
   if t.is_packed || t.is_flexible {
     return false
   }
@@ -317,7 +358,9 @@ fn soa_leaves(t : CType, base : Int, out : Array[(Int, CType)], arrays? : Bool =
     } else if arrays && m.ty.kind == TArray && m.ty.size > 0 {
       // opaque blob leaf (field-split mode only; moved as a whole)
       out.push((base + m.offset, m.ty))
-    } else if m.ty.is_aggregate() || m.ty.kind == TUnion || m.ty.kind == TLDouble {
+    } else if m.ty.is_aggregate() ||
+      m.ty.kind == TUnion ||
+      m.ty.kind == TLDouble {
       return false
     } else {
       out.push((base + m.offset, m.ty))
@@ -328,7 +371,7 @@ fn soa_leaves(t : CType, base : Int, out : Array[(Int, CType)], arrays? : Bool =
 
 ///|
 /// `a[i].f.g` / `a->f` on a candidate array => (array obj, leaf offset, index).
-fn gsoa_match(n : Node, cands : Map[String, GSoa]) -> (GSoa, Int, Node?)? {
+fn gsoa_match(n : Node, cands : Map[String, GSoa]) -> (GSoa, Int32, Node?)? {
   if n.kind != NMember || n.member.unwrap().is_bitfield {
     return None
   }
@@ -348,7 +391,7 @@ fn gsoa_match(n : Node, cands : Map[String, GSoa]) -> (GSoa, Int, Node?)? {
 }
 
 ///|
-fn gsoa_match_raw(n : Node, cands : Map[String, GSoa]) -> (GSoa, Int, Node?)? {
+fn gsoa_match_raw(n : Node, cands : Map[String, GSoa]) -> (GSoa, Int32, Node?)? {
   let mut off = n.member.unwrap().offset
   let mut e = n.l()
   while e.kind == NMember {
@@ -362,10 +405,11 @@ fn gsoa_match_raw(n : Node, cands : Map[String, GSoa]) -> (GSoa, Int, Node?)? {
   match p.kind {
     NVar =>
       match p.obj {
-        Some(o) => match cands.get(o.llname) {
-          Some(c) => return Some((c, off, None))
-          None => ()
-        }
+        Some(o) =>
+          match cands.get(o.llname) {
+            Some(c) => return Some((c, off, None))
+            None => ()
+          }
         None => ()
       }
     NAdd => {
@@ -373,10 +417,14 @@ fn gsoa_match_raw(n : Node, cands : Map[String, GSoa]) -> (GSoa, Int, Node?)? {
       let r = p.r()
       if l.kind == NVar && r.kind == NMul {
         match l.obj {
-          Some(o) => match cands.get(o.llname) {
-            Some(c) => if const_of(r.r()) == Some(c.stride.to_int64()) { return Some((c, off, Some(r.l()))) }
-            None => ()
-          }
+          Some(o) =>
+            match cands.get(o.llname) {
+              Some(c) =>
+                if const_of(r.r()) == Some(c.stride.to_int64()) {
+                  return Some((c, off, Some(r.l())))
+                }
+              None => ()
+            }
           None => ()
         }
       }
@@ -389,11 +437,20 @@ fn gsoa_match_raw(n : Node, cands : Map[String, GSoa]) -> (GSoa, Int, Node?)? {
 ///|
 /// Static arrays of structs that are only touched by restricted functions,
 /// only through a[i].field(.field)* scalar accesses.
-pub fn gsoa_candidates(globals : Array[Obj], field_split? : Bool = false) -> Map[String, GSoa] {
+pub fn gsoa_candidates(
+  globals : Array[Obj],
+  field_split~ : Bool = false,
+) -> Map[String, GSoa] {
   let cands : Map[String, GSoa] = {}
   for g in globals {
-    if !g.is_function && g.is_definition && g.is_static && !g.is_tls && g.section == "" &&
-      g.ty.kind == TArray && g.ty.elem().kind == TStruct && g.rels.length() == 0 &&
+    if !g.is_function &&
+      g.is_definition &&
+      g.is_static &&
+      !g.is_tls &&
+      g.section == "" &&
+      g.ty.kind == TArray &&
+      g.ty.elem().kind == TStruct &&
+      g.rels.length() == 0 &&
       g.ty.array_len > 1 {
       let leaves = []
       if soa_leaves(g.ty.elem(), 0, leaves, arrays=field_split) {
@@ -411,8 +468,8 @@ pub fn gsoa_candidates(globals : Array[Obj], field_split? : Bool = false) -> Map
   if cands.length() == 0 {
     return cands
   }
-  let matched : Map[String, Int] = {}
-  let uses : Map[String, Int] = {}
+  let matched : Map[String, Int32] = {}
+  let uses : Map[String, Int32] = {}
   let bad : Map[String, Bool] = {}
   for g in globals {
     for r in g.rels {
@@ -423,17 +480,19 @@ pub fn gsoa_candidates(globals : Array[Obj], field_split? : Bool = false) -> Map
     }
     walk(g.body, n => {
       match gsoa_match(n, cands) {
-        Some((c, _, _)) => matched[c.obj.llname] = matched.get(c.obj.llname).unwrap_or(0) + 1
+        Some((c, _, _)) =>
+          matched[c.obj.llname] = matched.get(c.obj.llname).unwrap_or(0) + 1
         None => ()
       }
       if n.kind == NVar {
         match n.obj {
-          Some(o) => if cands.contains(o.llname) {
-            uses[o.llname] = uses.get(o.llname).unwrap_or(0) + 1
-            if !g.is_restricted && !field_split {
-              bad[o.llname] = true
+          Some(o) =>
+            if cands.contains(o.llname) {
+              uses[o.llname] = uses.get(o.llname).unwrap_or(0) + 1
+              if !g.is_restricted && !field_split {
+                bad[o.llname] = true
+              }
             }
-          }
           None => ()
         }
       }
@@ -443,10 +502,16 @@ pub fn gsoa_candidates(globals : Array[Obj], field_split? : Bool = false) -> Map
   for k, c in cands {
     let u = uses.get(k).unwrap_or(0)
     if @env.get_env_var("LIMITC_DEBUG_SOA") is Some(_) {
-      eprint("[gsoa] \{c.obj.name}: uses=\{u} matched=\{matched.get(k).unwrap_or(0)} bad=\{bad.contains(k)}\n")
+      eprint(
+        "[gsoa] \{c.obj.name}: uses=\{u} matched=\{matched.get(k).unwrap_or(0)} bad=\{bad.contains(k)}\n",
+      )
     }
     if u > 0 && u == matched.get(k).unwrap_or(0) && !bad.contains(k) {
-      out[k] = if field_split { hot_cold(c, leaf_weights(globals, c, cands)) } else { full_soa(c) }
+      out[k] = if field_split {
+        hot_cold(c, leaf_weights(globals, c, cands))
+      } else {
+        full_soa(c)
+      }
     }
   }
   out
@@ -456,7 +521,8 @@ pub fn gsoa_candidates(globals : Array[Obj], field_split? : Bool = false) -> Map
 /// Strip pointer casts and array-to-pointer decay casts.
 fn strip_decay(n : Node) -> Node {
   let mut e = n
-  while e.kind == NCast && e.t().kind == TPtr &&
+  while e.kind == NCast &&
+        e.t().kind == TPtr &&
         (e.l().t().kind == TPtr || e.l().t().kind == TArray) {
     e = e.l()
   }
@@ -469,5 +535,9 @@ fn const_of(n : Node) -> Int64? {
   while e.kind == NCast && e.t().is_integer() {
     e = e.l()
   }
-  if e.kind == NNum { Some(e.ival) } else { None }
+  if e.kind == NNum {
+    Some(e.ival)
+  } else {
+    None
+  }
 }

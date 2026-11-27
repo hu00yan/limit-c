@@ -34,7 +34,9 @@ fn Parser::declspec(self : Parser, attr : VarAttr?) -> CType {
                 _ => a.is_tls = true
               }
             None =>
-              error_tok(t, "storage class specifier is not allowed in this context")
+              error_tok(
+                t, "storage class specifier is not allowed in this context",
+              )
           }
           continue
         }
@@ -67,7 +69,6 @@ fn Parser::declspec(self : Parser, attr : VarAttr?) -> CType {
         "__label__" => {
           while !self.eq(";") {
             let _ = self.next()
-
           }
           continue
         }
@@ -99,11 +100,15 @@ fn Parser::declspec(self : Parser, attr : VarAttr?) -> CType {
         _ => ()
       }
     }
-    let is_user = (t.kind == KKeyword &&
-      (t.text == "struct" ||
-      t.text == "union" ||
-      t.text == "enum" ||
-      t.text == "typeof")) ||
+    let is_user = (
+        t.kind == KKeyword &&
+        (
+          t.text == "struct" ||
+          t.text == "union" ||
+          t.text == "enum" ||
+          t.text == "typeof"
+        )
+      ) ||
       t.kind == KIdent
     if is_user {
       if counter > 0 {
@@ -272,7 +277,6 @@ fn Parser::array_dimensions(self : Parser, ty : CType) -> CType {
         self.eq("const") ||
         self.eq("volatile") {
     let _ = self.next()
-
   }
   if self.consume("]") {
     let t = self.type_suffix(ty)
@@ -328,7 +332,6 @@ fn Parser::pointers(self : Parser, ty0 : CType) -> CType {
         self.attributes(None, None)
       } else if self.eq("__extension__") {
         let _ = self.next()
-
       } else {
         break
       }
@@ -342,9 +345,7 @@ fn Parser::pointers(self : Parser, ty0 : CType) -> CType {
 fn Parser::declarator(self : Parser, ty0 : CType) -> (CType, String, Token) {
   let mut ty = self.pointers(ty0)
   self.attributes(None, None)
-  if self.eq("(") &&
-    !self.is_typename(self.peek(1)) &&
-    self.peek(1).text != ")" {
+  if self.eq("(") && !self.is_typename(self.peek(1)) && self.peek(1).text != ")" {
     let start = self.pos
     let _ = self.next()
     let mut depth = 1
@@ -455,7 +456,6 @@ fn Parser::static_assert(self : Parser) -> Unit {
   if self.consume(",") {
     while self.tok().kind == KStr {
       let _ = self.next()
-
     }
   }
   self.skip(")")
@@ -487,7 +487,11 @@ fn Parser::struct_members(self : Parser, ty : CType) -> Unit {
         ty: basety,
         name: "",
         offset: 0,
-        align: if attr.align > 0 { attr.align } else { basety.align },
+        align: if attr.align > 0 {
+          attr.align
+        } else {
+          basety.align
+        },
         is_bitfield: false,
         bit_offset: 0,
         bit_width: 0,
@@ -501,7 +505,7 @@ fn Parser::struct_members(self : Parser, ty : CType) -> Unit {
       }
       first = false
       let (mty0, name, _) = self.declarator(basety)
-      let mattr = { ..attr }
+      let mattr = { ..attr, }
       self.attributes(Some(mattr), None)
       let mut mty = mty0
       if mattr.mode > 0 && mty.is_integer() {
@@ -584,7 +588,10 @@ fn Parser::struct_union_decl(self : Parser, kind : TyKind) -> CType {
   }
   if kind == TStruct {
     layout_struct(ty)
-    if field_reorder.val && !attr.packed && pk == 0 && !self.tok().file.name.has_prefix("/usr/") {
+    if field_reorder.val &&
+      !attr.packed &&
+      pk == 0 &&
+      !self.tok().file.name.has_prefix("/usr/") {
       reorder_fields(ty)
     }
   } else {
@@ -692,7 +699,7 @@ fn get_struct_member(ty : CType, name : String) -> (Member, Array[Member])? {
 /// punning beyond the first member). Members keep their declaration order
 /// (initializers stay positional) but get offsets assigned largest-alignment
 /// first, removing padding. The first member stays at offset 0.
-pub let field_reorder : Ref[Bool] = { val: false }
+pub let field_reorder : Ref[Bool] = { val: false, }
 
 ///|
 fn reorder_fields(ty : CType) -> Unit {
@@ -701,7 +708,9 @@ fn reorder_fields(ty : CType) -> Unit {
     return
   }
   for m in ms {
-    if m.is_bitfield || m.ty.kind == TArray && m.ty.array_len < 0 || m.ty.size < 0 {
+    if m.is_bitfield ||
+      (m.ty.kind == TArray && m.ty.array_len < 0) ||
+      m.ty.size < 0 {
       return
     }
   }

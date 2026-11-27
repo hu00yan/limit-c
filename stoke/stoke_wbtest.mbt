@@ -1,8 +1,8 @@
 ///|
 test "env_step x += v*dt shortens to one fma" {
   let t : Array[Ins] = [
-    { op: "vmul", dst: 3, s1: 1, s2: 2, tag: "ss" },
-    { op: "vadd", dst: 0, s1: 0, s2: 3, tag: "ss" },
+    { op: "vmul", dst: 3, s1: 1, s2: 2, tag: "ss", },
+    { op: "vadd", dst: 0, s1: 0, s2: 3, tag: "ss", },
   ]
   let (f, m) = search(t, [0])
   let p = f.unwrap()
@@ -14,8 +14,8 @@ test "env_step x += v*dt shortens to one fma" {
 ///|
 test "no false shortening when all regs live" {
   let t : Array[Ins] = [
-    { op: "vmul", dst: 3, s1: 1, s2: 2, tag: "ss" },
-    { op: "vadd", dst: 0, s1: 0, s2: 3, tag: "ss" },
+    { op: "vmul", dst: 3, s1: 1, s2: 2, tag: "ss", },
+    { op: "vadd", dst: 0, s1: 0, s2: 3, tag: "ss", },
   ]
   let (f, _) = search(t, [0, 1, 2, 3], iters=500)
   assert_true(f is None)

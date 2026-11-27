@@ -29,17 +29,17 @@ extern "C" fn lc_init() = "lc_init"
 extern "C" fn lc_context_create() -> Context = "lc_context_create"
 
 ///|
-extern "C" fn lc_is_null_m(p : Module) -> Int = "lc_is_null"
+extern "C" fn lc_is_null_m(p : Module) -> Int32 = "lc_is_null"
 
 ///|
-extern "C" fn lc_is_null_tm(p : TargetMachine) -> Int = "lc_is_null"
+extern "C" fn lc_is_null_tm(p : TargetMachine) -> Int32 = "lc_is_null"
 
 ///|
 #borrow(text, name)
 extern "C" fn lc_parse_ir(
   ctx : Context,
   text : Bytes,
-  len : Int,
+  len : Int32,
   name : Bytes,
 ) -> Module = "lc_parse_ir"
 
@@ -48,18 +48,18 @@ extern "C" fn lc_parse_ir(
 extern "C" fn lc_parse_file(ctx : Context, path : Bytes) -> Module = "lc_parse_file"
 
 ///|
-extern "C" fn lc_link(dst : Module, src : Module) -> Int = "lc_link"
+extern "C" fn lc_link(dst : Module, src : Module) -> Int32 = "lc_link"
 
 ///|
-extern "C" fn lc_verify(m : Module) -> Int = "lc_verify"
+extern "C" fn lc_verify(m : Module) -> Int32 = "lc_verify"
 
 ///|
 #borrow(cpu, features)
 extern "C" fn lc_target_machine(
   cpu : Bytes,
   features : Bytes,
-  opt : Int,
-  pic : Int,
+  opt : Int32,
+  pic : Int32,
 ) -> TargetMachine = "lc_target_machine"
 
 ///|
@@ -71,7 +71,7 @@ extern "C" fn lc_run_passes(
   m : Module,
   pipeline : Bytes,
   tm : TargetMachine,
-) -> Int = "lc_run_passes"
+) -> Int32 = "lc_run_passes"
 
 ///|
 #borrow(path)
@@ -79,28 +79,29 @@ extern "C" fn lc_emit(
   tm : TargetMachine,
   m : Module,
   path : Bytes,
-  kind : Int,
-) -> Int = "lc_emit"
+  kind : Int32,
+) -> Int32 = "lc_emit"
 
 ///|
 #borrow(path)
-extern "C" fn lc_write_ir(m : Module, path : Bytes) -> Int = "lc_write_ir"
+extern "C" fn lc_write_ir(m : Module, path : Bytes) -> Int32 = "lc_write_ir"
 
 ///|
 #borrow(path)
-extern "C" fn lc_write_bc(m : Module, path : Bytes) -> Int = "lc_write_bc"
+extern "C" fn lc_write_bc(m : Module, path : Bytes) -> Int32 = "lc_write_bc"
 
 ///|
 #borrow(cmd)
-extern "C" fn lc_system(cmd : Bytes) -> Int = "lc_system"
+extern "C" fn lc_system(cmd : Bytes) -> Int32 = "lc_system"
 
 ///|
 extern "C" fn lc_now_ns() -> Int64 = "lc_now_ns"
 
 ///|
+#derive(Debug)
 pub(all) suberror LLVMError {
   LLVMError(String)
-} derive(Debug)
+}
 
 ///|
 fn last_error() -> String {
@@ -108,7 +109,7 @@ fn last_error() -> String {
 }
 
 ///|
-let initialized : Ref[Bool] = { val: false }
+let initialized : Ref[Bool] = { val: false, }
 
 ///|
 pub fn initialize() -> Unit {
@@ -141,7 +142,10 @@ pub fn Context::parse_ir(
 
 ///|
 /// Parse a .bc or .ll file (e.g. clang++ -emit-llvm output for C++ units).
-pub fn Context::parse_file(self : Context, path : String) -> Module raise LLVMError {
+pub fn Context::parse_file(
+  self : Context,
+  path : String,
+) -> Module raise LLVMError {
   let m = lc_parse_file(self, cstr(path))
   if lc_is_null_m(m) != 0 {
     raise LLVMError("parse \{path}: \{last_error()}")
@@ -166,13 +170,22 @@ pub fn Module::verify(self : Module) -> Unit raise LLVMError {
 
 ///|
 pub fn TargetMachine::host(
-  opt~ : Int = 2,
+  opt~ : Int32 = 2,
   cpu~ : String = "native",
   features~ : String = "native",
   pic~ : Bool = true,
 ) -> TargetMachine raise LLVMError {
   initialize()
-  let tm = lc_target_machine(cstr(cpu), cstr(features), opt, if pic { 1 } else { 0 })
+  let tm = lc_target_machine(
+    cstr(cpu),
+    cstr(features),
+    opt,
+    if pic {
+      1
+    } else {
+      0
+    },
+  )
   if lc_is_null_tm(tm) != 0 {
     raise LLVMError("target machine: \{last_error()}")
   }
@@ -226,7 +239,10 @@ pub fn Module::write_ir(self : Module, path : String) -> Unit raise LLVMError {
 }
 
 ///|
-pub fn Module::write_bitcode(self : Module, path : String) -> Unit raise LLVMError {
+pub fn Module::write_bitcode(
+  self : Module,
+  path : String,
+) -> Unit raise LLVMError {
   if lc_write_bc(self, cstr(path)) != 0 {
     raise LLVMError("write \{path}")
   }
@@ -234,7 +250,7 @@ pub fn Module::write_bitcode(self : Module, path : String) -> Unit raise LLVMErr
 
 ///|
 /// Run an external program (linker, clang++ as C++ frontend). Returns exit code.
-pub fn system(cmd : String) -> Int {
+pub fn system(cmd : String) -> Int32 {
   lc_system(cstr(cmd))
 }
 
@@ -244,22 +260,22 @@ pub fn now_ns() -> Int64 {
 }
 
 ///|
-pub impl Show for LLVMError with output(self, logger) {
+pub impl Show for LLVMError with fn output(self, logger) {
   match self {
     LLVMError(s) => logger.write_string(s)
   }
 }
 
 ///|
-extern "C" fn lc_print_module(m : Module) -> Int = "lc_print_module"
+extern "C" fn lc_print_module(m : Module) -> Int32 = "lc_print_module"
 
 ///|
 #borrow(out)
-extern "C" fn lc_text_copy(out : Bytes, len : Int) = "lc_text_copy"
+extern "C" fn lc_text_copy(out : Bytes, len : Int32) = "lc_text_copy"
 
 ///|
 #borrow(keep)
-extern "C" fn lc_internalize(m : Module, keep : Bytes) -> Int = "lc_internalize"
+extern "C" fn lc_internalize(m : Module, keep : Bytes) -> Int32 = "lc_internalize"
 
 ///|
 /// Textual IR of the module (for MoonBit-side IR passes).
@@ -269,7 +285,7 @@ pub fn Module::to_text(self : Module) -> String {
   lc_text_copy(b, n)
   let sb = StringBuilder()
   for x in b {
-    sb.write_char(Int::unsafe_to_char(x.to_int()))
+    sb.write_char(Int32::unsafe_to_char(x.to_int()))
   }
   sb.to_string()
 }
@@ -277,13 +293,13 @@ pub fn Module::to_text(self : Module) -> String {
 ///|
 /// Closed-world assumption: give every defined symbol not in `keep`
 /// internal linkage. Returns the number of symbols internalized.
-pub fn Module::internalize(self : Module, keep : Array[String]) -> Int {
+pub fn Module::internalize(self : Module, keep : Array[String]) -> Int32 {
   lc_internalize(self, cstr("," + keep.join(",") + ","))
 }
 
 ///|
 #borrow(m, key, value)
-extern "C" fn lc_fn_attr_all(m : Module, key : Bytes, value : Bytes) -> Int = "lc_fn_attr_all"
+extern "C" fn lc_fn_attr_all(m : Module, key : Bytes, value : Bytes) -> Int32 = "lc_fn_attr_all"
 
 ///|
 #borrow(m, key)
@@ -295,7 +311,11 @@ extern "C" fn lc_cl_options(joined : Bytes) = "lc_cl_options"
 
 ///|
 /// Add an enum attribute (value = "") or a string attribute to every defined function.
-pub fn Module::add_fn_attr(self : Module, key : String, value? : String = "") -> Int {
+pub fn Module::add_fn_attr(
+  self : Module,
+  key : String,
+  value~ : String = "",
+) -> Int32 {
   lc_fn_attr_all(self, cstr(key), cstr(value))
 }
 
@@ -306,12 +326,15 @@ pub fn Module::remove_fn_attr(self : Module, key : String) -> Unit {
 
 ///|
 #borrow(inputs, out)
-extern "C" fn lc_profdata_merge(inputs : Bytes, out : Bytes) -> Int = "lc_profdata_merge"
+extern "C" fn lc_profdata_merge(inputs : Bytes, out : Bytes) -> Int32 = "lc_profdata_merge"
 
 ///|
 /// Merge instrumentation profiles (.profraw/.profdata) into an indexed
 /// .profdata in process (what `llvm-profdata merge` does).
-pub fn profdata_merge(inputs : Array[String], out : String) -> Unit raise LLVMError {
+pub fn profdata_merge(
+  inputs : Array[String],
+  out : String,
+) -> Unit raise LLVMError {
   if lc_profdata_merge(cstr(inputs.join("\n")), cstr(out)) != 0 {
     raise LLVMError("profile merge: " + last_error())
   }
@@ -340,10 +363,10 @@ extern "C" fn lc_run_passes_ex(
   m : Module,
   pipeline : Bytes,
   tm : TargetMachine,
-  pgo : Int,
+  pgo : Int32,
   prof : Bytes,
-  flags : Int,
-) -> Int = "lc_run_passes_ex"
+  flags : Int32,
+) -> Int32 = "lc_run_passes_ex"
 
 ///|
 /// PassBuilder with PGO options (pgo: 0 none, 1 instr-gen, 2 instr-use,
@@ -352,7 +375,7 @@ pub fn Module::run_passes_ex(
   self : Module,
   pipeline : String,
   tm : TargetMachine,
-  pgo~ : Int = 0,
+  pgo~ : Int32 = 0,
   prof~ : String = "",
   polly~ : Bool = false,
 ) -> Unit raise LLVMError {
@@ -364,7 +387,12 @@ pub fn Module::run_passes_ex(
 
 ///|
 #borrow(path)
-extern "C" fn lc_tm_bbsections(tm : TargetMachine, addrmap : Int, mode : Int, path : Bytes) -> Int = "lc_tm_bbsections"
+extern "C" fn lc_tm_bbsections(
+  tm : TargetMachine,
+  addrmap : Int32,
+  mode : Int32,
+  path : Bytes,
+) -> Int32 = "lc_tm_bbsections"
 
 ///|
 /// Propeller codegen options. `sections`: "" (none), "all", or a cluster
@@ -376,7 +404,8 @@ pub fn TargetMachine::set_bb_sections(
   sections~ : String,
 ) -> Unit raise LLVMError {
   let mode = if sections == "" { 0 } else if sections == "all" { 1 } else { 2 }
-  if lc_tm_bbsections(self, if addr_map { 1 } else { 0 }, mode, cstr(sections)) != 0 {
+  if lc_tm_bbsections(self, if addr_map { 1 } else { 0 }, mode, cstr(sections)) !=
+    0 {
     raise LLVMError("basic block sections: \{last_error()}")
   }
 }

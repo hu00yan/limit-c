@@ -209,9 +209,9 @@ test "Switch Statement Parse Test" {
 
   // Setup variables
   let _ = ctx
-  ..add_var("x", CType::int())
-  ..add_var("ch", CType::char())
-  ..add_var("n", CType::int())
+    ..add_var("x", CType::int())
+    ..add_var("ch", CType::char())
+    ..add_var("n", CType::int())
 
   // Parse `switch (x) { case 1: return 1; default: return 0; }`
   let (switch_stmt, _rest) = ctx.parse_switch_statement(ctx.tokens)
@@ -310,26 +310,34 @@ test "Switch Statement Parse Error Test" {
   let code_err0 = "x"
   let ctx_err0 = Context::new(code=code_err0)
   ctx_err0.add_var("x", CType::int())
-  let r = try Ok(ctx_err0.parse_switch_statement(ctx_err0.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err0.parse_switch_statement(ctx_err0.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: missing '(' after 'switch'
   let code_err1 = "switch x) {}"
   let ctx_err1 = Context::new(code=code_err1)
   ctx_err1.add_var("x", CType::int())
-  let r = try Ok(ctx_err1.parse_switch_statement(ctx_err1.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err1.parse_switch_statement(ctx_err1.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: missing ')' after expression
   let code_err2 = "switch (x {}"
   let ctx_err2 = Context::new(code=code_err2)
   ctx_err2.add_var("x", CType::int())
-  let r = try Ok(ctx_err2.parse_switch_statement(ctx_err2.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err2.parse_switch_statement(ctx_err2.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: invalid expression
   let code_err3 = "switch (?) {}"
   let ctx_err3 = Context::new(code=code_err3)
-  let r = try Ok(ctx_err3.parse_switch_statement(ctx_err3.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err3.parse_switch_statement(ctx_err3.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 }

@@ -1,17 +1,19 @@
 // Minimal TOML subset: [section], key = "str" | int | bool | ["a", "b"], # comments.
 
 ///|
+#derive(Debug, Eq)
 pub(all) enum TomlValue {
   TStr(String)
-  TInt(Int)
+  TInt(Int32)
   TBool(Bool)
   TArr(Array[TomlValue])
-} derive(Debug, Eq)
+}
 
 ///|
+#derive(Debug)
 pub suberror TomlError {
-  TomlError(Int, String)
-} derive(Debug)
+  TomlError(Int32, String)
+}
 
 ///|
 fn strip_comment(line : String) -> String {
@@ -28,7 +30,7 @@ fn strip_comment(line : String) -> String {
 }
 
 ///|
-fn parse_value(s0 : String, lineno : Int) -> TomlValue raise TomlError {
+fn parse_value(s0 : String, lineno : Int32) -> TomlValue raise TomlError {
   let s = s0.trim(chars=" \t\r").to_string()
   if s.length() == 0 {
     raise TomlError(lineno, "missing value")
@@ -102,14 +104,19 @@ pub fn parse_toml(text : String) -> Map[String, TomlValue] raise TomlError {
       if line.at(line.length() - 1).to_int() != ']' {
         raise TomlError(i + 1, "bad section header")
       }
-      section = line.view(start_offset=1, end_offset=line.length() - 1).trim(chars=" \t").to_string()
+      section = line
+        .view(start_offset=1, end_offset=line.length() - 1)
+        .trim(chars=" \t")
+        .to_string()
       continue
     }
     match line.find("=") {
       None => raise TomlError(i + 1, "expected key = value")
       Some(eq) => {
         let key = line.view(end_offset=eq).trim(chars=" \t").to_string()
-        let k = if key.has_prefix("\"") && key.has_suffix("\"") && key.length() >= 2 {
+        let k = if key.has_prefix("\"") &&
+          key.has_suffix("\"") &&
+          key.length() >= 2 {
           key.view(start_offset=1, end_offset=key.length() - 1).to_string()
         } else {
           key

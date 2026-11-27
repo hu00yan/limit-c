@@ -240,15 +240,15 @@ test "Shift Expr Parse Test" {
   // Setup variables
   let ctype_int = CType::int()
   let _ = ctx
-  ..add_var("x", ctype_int)
-  ..add_var("y", ctype_int)
-  ..add_var("a", ctype_int)
-  ..add_var("b", ctype_int)
-  ..add_var("z", ctype_int)
-  ..add_var("c", ctype_int)
-  ..add_var("i", ctype_int)
-  ..add_var("j", ctype_int)
-  ..add_var("k", ctype_int)
+    ..add_var("x", ctype_int)
+    ..add_var("y", ctype_int)
+    ..add_var("a", ctype_int)
+    ..add_var("b", ctype_int)
+    ..add_var("z", ctype_int)
+    ..add_var("c", ctype_int)
+    ..add_var("i", ctype_int)
+    ..add_var("j", ctype_int)
+    ..add_var("k", ctype_int)
 
   // Parse `x` (no shift operation)
   let (shift_expr, rest) = ctx.parse_shift_expr(ctx.tokens)
@@ -430,7 +430,7 @@ test "Shift Expr Parse Error Test" {
   let ctx_err1 = Context::new(code=code_err1)
   ctx_err1.add_var("f", CType::float())
   ctx_err1.add_var("i", CType::int())
-  let r = try Ok(ctx_err1.parse_shift_expr(ctx_err1.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err1.parse_shift_expr(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: int << float (right operand is not integer)
@@ -438,7 +438,7 @@ test "Shift Expr Parse Error Test" {
   let ctx_err2 = Context::new(code=code_err2)
   ctx_err2.add_var("i", CType::int())
   ctx_err2.add_var("f", CType::float())
-  let r = try Ok(ctx_err2.parse_shift_expr(ctx_err2.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err2.parse_shift_expr(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: double >> int (left operand is not integer)
@@ -446,7 +446,7 @@ test "Shift Expr Parse Error Test" {
   let ctx_err3 = Context::new(code=code_err3)
   ctx_err3.add_var("d", CType::double())
   ctx_err3.add_var("i", CType::int())
-  let r = try Ok(ctx_err3.parse_shift_expr(ctx_err3.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err3.parse_shift_expr(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: int >> double (right operand is not integer)
@@ -454,7 +454,7 @@ test "Shift Expr Parse Error Test" {
   let ctx_err4 = Context::new(code=code_err4)
   ctx_err4.add_var("i", CType::int())
   ctx_err4.add_var("d", CType::double())
-  let r = try Ok(ctx_err4.parse_shift_expr(ctx_err4.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err4.parse_shift_expr(ctx_err4.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: pointer << int (pointer is not integer)
@@ -463,20 +463,20 @@ test "Shift Expr Parse Error Test" {
   let int_ptr = CType::int().ptr_to()
   ctx_err5.add_var("p", int_ptr)
   ctx_err5.add_var("i", CType::int())
-  let r = try Ok(ctx_err5.parse_shift_expr(ctx_err5.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err5.parse_shift_expr(ctx_err5.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: struct >> int (struct is not integer)
   let code_err6 = "s >> i"
   let ctx_err6 = Context::new(code=code_err6)
   let point_fields = [
-    { name: "x", ctype: CType::int(), bit_width: None },
-    { name: "y", ctype: CType::int(), bit_width: None },
+    { name: "x", ctype: CType::int(), bit_width: None, },
+    { name: "y", ctype: CType::int(), bit_width: None, },
   ]
   let point_struct = CType::struct_type("Point", point_fields)
   ctx_err6.add_var("s", point_struct)
   ctx_err6.add_var("i", CType::int())
-  let r = try Ok(ctx_err6.parse_shift_expr(ctx_err6.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err6.parse_shift_expr(ctx_err6.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -543,13 +543,13 @@ test "ShiftExpr Constant Eval Test" {
   let rest = next_check_point(rest)
   let (shift_expr, rest) = ctx.parse_shift_expr(rest)
   assert_false(shift_expr.is_constant())
-  let r = try Ok(shift_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(shift_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: `8 >> y` (contains variable, not constant)
   let rest = next_check_point(rest)
   let (shift_expr, _rest) = ctx.parse_shift_expr(rest)
   assert_false(shift_expr.is_constant())
-  let r = try Ok(shift_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(shift_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

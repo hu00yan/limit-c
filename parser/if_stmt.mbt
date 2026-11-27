@@ -241,11 +241,11 @@ test "If Statement Parse Test" {
 
   // Setup variables
   let _ = ctx
-  ..add_var("x", CType::int())
-  ..add_var("flag", CType::int())
-  ..add_var("a", CType::int())
-  ..add_var("b", CType::int())
-  ..add_var("c", CType::int())
+    ..add_var("x", CType::int())
+    ..add_var("flag", CType::int())
+    ..add_var("a", CType::int())
+    ..add_var("b", CType::int())
+    ..add_var("c", CType::int())
 
   // Parse `if (x > 0) return x;`
   let (if_stmt, rest) = ctx.parse_if_statement(ctx.tokens)
@@ -347,19 +347,19 @@ test "If Statement Parse Error Test" {
   let code_err1 = "if x > 0) {}"
   let ctx_err1 = Context::new(code=code_err1)
   ctx_err1.add_var("x", CType::int())
-  let r = try Ok(ctx_err1.parse_if_statement(ctx_err1.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err1.parse_if_statement(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: missing ')' after condition
   let code_err2 = "if (x > 0 {}"
   let ctx_err2 = Context::new(code=code_err2)
   ctx_err2.add_var("x", CType::int())
-  let r = try Ok(ctx_err2.parse_if_statement(ctx_err2.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err2.parse_if_statement(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: invalid expression in condition
   let code_err3 = "if (?) {}"
   let ctx_err3 = Context::new(code=code_err3)
-  let r = try Ok(ctx_err3.parse_if_statement(ctx_err3.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err3.parse_if_statement(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

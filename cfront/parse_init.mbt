@@ -75,7 +75,6 @@ fn Parser::skip_excess_element(self : Parser) -> Unit {
     return
   }
   let _ = self.assign()
-
 }
 
 ///|
@@ -102,7 +101,7 @@ fn Parser::string_initializer(self : Parser, init : Initializer) -> Unit {
 }
 
 ///|
-fn Parser::count_array_init_elements(self : Parser, ty : CType) -> Int {
+fn Parser::count_array_init_elements(self : Parser, ty : CType) -> Int32 {
   let save = self.pos
   let dummy = new_initializer(ty.elem(), self.tok(), true)
   let mut i = 0
@@ -144,7 +143,7 @@ fn Parser::designation(self : Parser, init : Initializer) -> Unit {
     self.skip("]")
     let save = self.pos
     let mut endpos = save
-    for k in b..=e {
+    for k in b..<=e {
       self.pos = save
       if k < init.children.length() {
         self.designation(init.children[k])
@@ -173,7 +172,7 @@ fn Parser::member_designation(
   self : Parser,
   init : Initializer,
   name : String,
-) -> Int {
+) -> Int32 {
   for i, m in init.ty.members {
     if m.name == "" && (m.ty.kind == TStruct || m.ty.kind == TUnion) {
       if get_struct_member(m.ty, name) is Some(_) {
@@ -446,7 +445,7 @@ fn Parser::initializer(self : Parser, ty : CType) -> (Initializer, CType) {
       nty.origin = None
       let ms = nty.members.copy()
       let lm = ms[ms.length() - 1]
-      let newm = { ..lm, ty: array_of(lm.ty.elem(), last.flex_len) }
+      let newm = { ..lm, ty: array_of(lm.ty.elem(), last.flex_len), }
       ms[ms.length() - 1] = newm
       nty.members = ms
       nty.size = (newm.offset + newm.ty.size).max(ty.size)
@@ -457,7 +456,11 @@ fn Parser::initializer(self : Parser, ty : CType) -> (Initializer, CType) {
 }
 
 ///|
-fn init_desg_expr(path : Array[(Int, Member?)], base : Node, tok : Token) -> Node {
+fn init_desg_expr(
+  path : Array[(Int32, Member?)],
+  base : Node,
+  tok : Token,
+) -> Node {
   let mut n = base
   for step in path {
     match step.1 {
@@ -485,7 +488,7 @@ fn struct_ref_member(lhs : Node, m : Member, tok : Token) -> Node {
 fn create_lvar_init(
   init : Initializer,
   ty : CType,
-  path : Array[(Int, Member?)],
+  path : Array[(Int32, Member?)],
   base : Node,
   tok : Token,
 ) -> Node {
@@ -548,7 +551,12 @@ fn Parser::lvar_initializer(self : Parser, v : Obj, tok : Token) -> Node {
 }
 
 ///|
-fn write_buf(buf : FixedArray[Byte], off : Int, v : Int64, size : Int) -> Unit {
+fn write_buf(
+  buf : FixedArray[Byte],
+  off : Int32,
+  v : Int64,
+  size : Int32,
+) -> Unit {
   for k in 0..<size {
     if off + k >= 0 && off + k < buf.length() {
       buf[off + k] = ((v >> (8 * k)) & 0xFFL).to_byte()
@@ -563,14 +571,19 @@ fn Parser::write_gvar_data(
   init : Initializer,
   ty : CType,
   buf : FixedArray[Byte],
-  offset : Int,
+  offset : Int32,
 ) -> Unit {
   if ty.kind == TArray && init.expr is None {
     let sz = ty.elem().size
     for i in 0..<ty.array_len.max(0) {
       if i < init.children.length() {
-        self.write_gvar_data(rels, init.children[i], ty.elem(), buf, offset +
-          sz * i)
+        self.write_gvar_data(
+          rels,
+          init.children[i],
+          ty.elem(),
+          buf,
+          offset + sz * i,
+        )
       }
     }
     return
@@ -675,7 +688,7 @@ fn Parser::write_gvar_data(
           }
           write_buf(buf, offset, v2, ty.size)
         }
-        Some(l) => rels.push({ offset, label: l, addend: v })
+        Some(l) => rels.push({ offset, label: l, addend: v, })
       }
     }
   }

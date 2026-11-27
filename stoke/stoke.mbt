@@ -4,13 +4,14 @@
 // accepted only when a battery of random tests agrees with the target.
 
 ///|
+#derive(Eq)
 pub(all) struct Ins {
   op : String // vmov vadd vmul vsub vxor vfmadd231 vfmadd213 vfmadd132
-  dst : Int
-  s1 : Int
-  s2 : Int
+  dst : Int32
+  s1 : Int32
+  s2 : Int32
   tag : String // ss | ps
-} derive(Eq)
+}
 
 ///|
 let ops : Array[String] = [
@@ -27,11 +28,11 @@ priv struct State {
 
 ///|
 fn State::clone(self : State) -> State {
-  { xmm: self.xmm.map(r => r.copy()) }
+  { xmm: self.xmm.map(r => r.copy()), }
 }
 
 ///|
-fn exec_ins(st : State, i : Ins, lanes : Int) -> Unit {
+fn exec_ins(st : State, i : Ins, lanes : Int32) -> Unit {
   let n = if i.tag == "ss" { 1 } else { lanes }
   let d = st.xmm[i.dst].copy()
   let a = st.xmm[i.s1]
@@ -53,7 +54,7 @@ fn exec_ins(st : State, i : Ins, lanes : Int) -> Unit {
 }
 
 ///|
-fn run_prog(p : Array[Ins], st : State, lanes : Int) -> State {
+fn run_prog(p : Array[Ins], st : State, lanes : Int32) -> State {
   let c = st.clone()
   for i in p {
     exec_ins(c, i, lanes)
@@ -77,7 +78,7 @@ fn Rng::next(self : Rng) -> UInt64 {
 }
 
 ///|
-fn Rng::below(self : Rng, n : Int) -> Int {
+fn Rng::below(self : Rng, n : Int32) -> Int32 {
   (self.next() % n.to_uint64()).to_int()
 }
 
@@ -97,26 +98,28 @@ fn close(x : Double, y : Double) -> Bool {
 ///|
 priv struct Tests {
   cases : Array[(State, State)]
-  lanes : Int
-  live : Array[Int]
+  lanes : Int32
+  live : Array[Int32]
 }
 
 ///|
 fn make_tests(
   target : Array[Ins],
-  n : Int,
-  lanes : Int,
-  seed : Int,
-  live : Array[Int],
+  n : Int32,
+  lanes : Int32,
+  seed : Int32,
+  live : Array[Int32],
 ) -> Tests {
-  let r = { s: (seed.to_uint64() * 0x9E3779B97F4A7C15UL) | 1 }
+  let r = { s: (seed.to_uint64() * 0x9E3779B97F4A7C15UL) | 1, }
   let cases = []
   for _ in 0..<n {
-    let xmm = Array::makei(nreg, _ => Array::makei(16, _ => r.unit() * 16.0 - 8.0))
+    let xmm = Array::makei(nreg, _ => {
+      Array::makei(16, _ => r.unit() * 16.0 - 8.0)
+    })
     let st = { xmm, }
     cases.push((st, run_prog(target, st, lanes)))
   }
-  { cases, lanes, live }
+  { cases, lanes, live, }
 }
 
 ///|
@@ -135,17 +138,17 @@ fn correct(p : Array[Ins], t : Tests) -> Bool {
 }
 
 ///|
-fn universe(tag : String, regs : Array[Int]) -> Array[Ins] {
+fn universe(tag : String, regs : Array[Int32]) -> Array[Ins] {
   let out = []
   for op in ops {
     for d in regs {
       for a in regs {
         if op == "vmov" {
-          out.push({ op, dst: d, s1: a, s2: 0, tag })
+          out.push({ op, dst: d, s1: a, s2: 0, tag, })
           continue
         }
         for b in regs {
-          out.push({ op, dst: d, s1: a, s2: b, tag })
+          out.push({ op, dst: d, s1: a, s2: b, tag, })
         }
       }
     }
@@ -158,7 +161,7 @@ fn exhaustive(
   target : Array[Ins],
   t : Tests,
   u : Array[Ins],
-  max_len : Int,
+  max_len : Int32,
 ) -> Array[Ins]? {
   if max_len >= 1 {
     for a in u {
@@ -180,16 +183,28 @@ fn exhaustive(
 }
 
 ///|
-fn mcmc(target : Array[Ins], t : Tests, u : Array[Ins], iters : Int, seed : Int) -> Array[Ins]? {
-  let r = { s: (seed.to_uint64() + 0x1234567UL) * 0x2545F4914F6CDD1DUL | 1 }
+fn mcmc(
+  target : Array[Ins],
+  t : Tests,
+  u : Array[Ins],
+  iters : Int32,
+  seed : Int32,
+) -> Array[Ins]? {
+  let r = { s: ((seed.to_uint64() + 0x1234567UL) * 0x2545F4914F6CDD1DUL) | 1, }
   let mut cur = target.copy()
   let mut best : Array[Ins]? = None
   let mut best_cost = target.length()
   for it in 0..<iters {
-    let temp = @math.maximum(0.15, 2.0 * (1.0 - it.to_double() / iters.to_double()))
+    let temp = @math.maximum(
+      0.15,
+      2.0 * (1.0 - it.to_double() / iters.to_double()),
+    )
     let cand = cur.copy()
     match r.below(5) {
-      2 => if cand.length() > 0 { cand.remove(r.below(cand.length())) |> ignore }
+      2 =>
+        if cand.length() > 0 {
+          cand.remove(r.below(cand.length())) |> ignore
+        }
       3 => cand.insert(r.below(cand.length() + 1), u[r.below(u.length())])
       4 =>
         if cand.length() >= 2 {
@@ -199,7 +214,10 @@ fn mcmc(target : Array[Ins], t : Tests, u : Array[Ins], iters : Int, seed : Int)
           cand[a] = cand[b]
           cand[b] = x
         }
-      _ => if cand.length() > 0 { cand[r.below(cand.length())] = u[r.below(u.length())] }
+      _ =>
+        if cand.length() > 0 {
+          cand[r.below(cand.length())] = u[r.below(u.length())]
+        }
     }
     if cand.length() == 0 || !correct(cand, t) {
       continue
@@ -229,16 +247,16 @@ pub fn fmt_ins(i : Ins) -> String {
 pub(all) struct Result {
   function : String
   harvested : Array[Ins]
-  skipped : Int
+  skipped : Int32
   found : Array[Ins]?
   method : String
   note : String
 }
 
 ///|
-fn live_regs(p : Array[Ins]) -> Array[Int] {
-  let s : Array[Int] = []
-  fn add(r : Int) {
+fn live_regs(p : Array[Ins]) -> Array[Int32] {
+  let s : Array[Int32] = []
+  fn add(r : Int32) {
     if !s.contains(r) {
       s.push(r)
     }
@@ -259,9 +277,9 @@ fn live_regs(p : Array[Ins]) -> Array[Int] {
 /// `live` = registers compared after execution.
 pub fn search(
   target : Array[Ins],
-  live : Array[Int],
-  seed~ : Int = 1,
-  iters~ : Int = 3000,
+  live : Array[Int32],
+  seed~ : Int32 = 1,
+  iters~ : Int32 = 3000,
 ) -> (Array[Ins]?, String) {
   if target.length() == 0 {
     return (None, "empty")
@@ -337,13 +355,13 @@ pub fn parse_att_xmm(line : String) -> Ins? {
     regs.push(n)
   }
   if stem == "vmov" && regs.length() == 2 {
-    return Some({ op: "vmov", dst: regs[1], s1: regs[0], s2: 0, tag })
+    return Some({ op: "vmov", dst: regs[1], s1: regs[0], s2: 0, tag, })
   }
   if regs.length() == 3 {
-    return Some({ op: stem, dst: regs[2], s1: regs[1], s2: regs[0], tag })
+    return Some({ op: stem, dst: regs[2], s1: regs[1], s2: regs[0], tag, })
   }
   if regs.length() == 2 {
-    return Some({ op: stem, dst: regs[1], s1: regs[1], s2: regs[0], tag })
+    return Some({ op: stem, dst: regs[1], s1: regs[1], s2: regs[0], tag, })
   }
   None
 }
@@ -357,8 +375,12 @@ pub fn functions_of_asm(asm : String) -> Array[(String, Array[String])] {
   for l in asm.split("\n") {
     let line = l.to_string()
     let t = line.trim(chars=" \t").to_string()
-    if line.length() > 0 && !line.has_prefix(" ") && !line.has_prefix("\t") &&
-      !line.has_prefix(".") && line.contains(":") && !line.has_prefix("#") {
+    if line.length() > 0 &&
+      !line.has_prefix(" ") &&
+      !line.has_prefix("\t") &&
+      !line.has_prefix(".") &&
+      line.contains(":") &&
+      !line.has_prefix("#") {
       let name = line.view(end_offset=line.find(":").unwrap()).to_string()
       if cur is Some(c) && body.length() > 0 {
         out.push((c, body))
@@ -404,8 +426,8 @@ pub fn functions_of_asm(asm : String) -> Array[(String, Array[String])] {
 pub fn harvest_and_search(
   name : String,
   body : Array[String],
-  seed~ : Int = 1,
-  ret_regs~ : Array[Int] = [0, 1],
+  seed~ : Int32 = 1,
+  ret_regs~ : Array[Int32] = [0, 1],
 ) -> Result {
   let parsed = []
   let mut skipped = 0
@@ -429,7 +451,9 @@ pub fn harvest_and_search(
   // SysV ABI every XMM register is caller-saved, so only the return
   // registers (xmm0, xmm1) are live-out. Otherwise every mentioned register
   // is live (a harvested fragment is not closed).
-  let only_ret = body.iter().all(l => parse_att_xmm(l) is Some(_) || l.has_prefix("ret"))
+  let only_ret = body
+    .iter()
+    .all(l => parse_att_xmm(l) is Some(_) || l.has_prefix("ret"))
   let live = if only_ret { ret_regs } else { live_regs(parsed) }
   let (found, method) = search(parsed, live, seed~)
   {

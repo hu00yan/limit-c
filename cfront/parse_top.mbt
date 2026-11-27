@@ -12,7 +12,7 @@ fn Parser::declaration(self : Parser, basety : CType, attr : VarAttr) -> Node {
     i += 1
     let (ty, name, ntok) = self.declarator(basety)
     let asmname = self.asm_label()
-    let a2 = { ..attr }
+    let a2 = { ..attr, }
     self.attributes(Some(a2), None)
     if ty.kind == TVoid {
       error_tok(ntok, "variable declared void")
@@ -106,13 +106,23 @@ fn Parser::compute_vla_size(self : Parser, ty : CType, tok : Token) -> Node {
   }
   let elem = ty.elem()
   let base_sz = match elem.vla_size {
-    Some(v) => if elem.kind == TVLA { new_var_node(v, tok) } else { new_ulong(elem.size.to_int64(), tok) }
+    Some(v) =>
+      if elem.kind == TVLA {
+        new_var_node(v, tok)
+      } else {
+        new_ulong(elem.size.to_int64(), tok)
+      }
     None => new_ulong(elem.size.to_int64(), tok)
   }
   let v = self.new_lvar("", ty_ulong(), tok)
   ty.vla_size = Some(v)
   let len = new_cast(ty.vla_len.unwrap(), ty_ulong())
-  let e = new_binary(NAssign, new_var_node(v, tok), new_binary(NMul, len, base_sz, tok), tok)
+  let e = new_binary(
+    NAssign,
+    new_var_node(v, tok),
+    new_binary(NMul, len, base_sz, tok),
+    tok,
+  )
   new_binary(NComma, node, e, tok)
 }
 
@@ -138,7 +148,10 @@ fn Parser::declare_global(
     match self.find_var(name) {
       Some(sc) =>
         match sc.obj {
-          Some(v) => if !v.is_local && !v.llname.has_prefix(".") { existing = Some(v) }
+          Some(v) =>
+            if !v.is_local && !v.llname.has_prefix(".") {
+              existing = Some(v)
+            }
           None => ()
         }
       None => ()
@@ -318,12 +331,7 @@ fn Parser::function_def(self : Parser, basety : CType, attr : VarAttr) -> Unit {
     for n in ty.param_names {
       ps.push(
         match ptypes.get(n) {
-          Some(t) =>
-            if t.kind == TFloat {
-              ty_double()
-            } else {
-              t
-            }
+          Some(t) => if t.kind == TFloat { ty_double() } else { t }
           None => ty_int()
         },
       )
@@ -332,11 +340,7 @@ fn Parser::function_def(self : Parser, basety : CType, attr : VarAttr) -> Unit {
   }
   let params = []
   for i, pty in ty.params {
-    let pname = if i < ty.param_names.length() {
-      ty.param_names[i]
-    } else {
-      ""
-    }
+    let pname = if i < ty.param_names.length() { ty.param_names[i] } else { "" }
     params.push(self.new_lvar(pname, pty, ntok))
   }
   f.params = params
@@ -383,7 +387,11 @@ fn Parser::resolve_goto_labels(self : Parser) -> Unit {
 }
 
 ///|
-fn Parser::global_variable(self : Parser, basety : CType, attr : VarAttr) -> Unit {
+fn Parser::global_variable(
+  self : Parser,
+  basety : CType,
+  attr : VarAttr,
+) -> Unit {
   let mut first = true
   while !self.consume(";") {
     if !first {
@@ -392,7 +400,7 @@ fn Parser::global_variable(self : Parser, basety : CType, attr : VarAttr) -> Uni
     first = false
     let (ty, name, ntok) = self.declarator(basety)
     let asmname = self.asm_label()
-    let a2 = { ..attr }
+    let a2 = { ..attr, }
     self.attributes(Some(a2), None)
     if name == "" {
       error_tok(ntok, "variable name omitted")

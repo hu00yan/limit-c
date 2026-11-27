@@ -451,9 +451,9 @@ fn Context::lex_identifier_or_keyword(
   self : Self,
   code : StringView,
   source_file : String,
-  line : Int,
-  col : Int,
-  idx : Int,
+  line : Int32,
+  col : Int32,
+  idx : Int32,
 ) -> (Token, StringView) {
   ignore(self)
   lexmatch code {

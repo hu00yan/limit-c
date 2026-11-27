@@ -68,8 +68,20 @@ fn ev(node : Node, allow_label : Bool) -> (Int64, String?)? {
         _ => None
       }
     }
-    NMul | NDiv | NMod | NBitAnd | NBitOr | NBitXor | NShl | NShr | NEq | NNe
-    | NLt | NLe | NLogAnd | NLogOr => {
+    NMul
+    | NDiv
+    | NMod
+    | NBitAnd
+    | NBitOr
+    | NBitXor
+    | NShl
+    | NShr
+    | NEq
+    | NNe
+    | NLt
+    | NLe
+    | NLogAnd
+    | NLogOr => {
       if node.kind == NLogAnd || node.kind == NLogOr {
         let a = i(node.l())
         match a {
@@ -298,7 +310,14 @@ fn evd(node : Node) -> Double? {
     NCast => {
       let r = evd(node.l())
       match r {
-        Some(d) => Some(if ty.kind == TFloat { Float::from_double(d).to_double() } else { d })
+        Some(d) =>
+          Some(
+            if ty.kind == TFloat {
+              Float::from_double(d).to_double()
+            } else {
+              d
+            },
+          )
         None => None
       }
     }

@@ -372,36 +372,48 @@ test "External Declaration Parse Error Test" {
   // Error test: function definition missing body
   let code_err1 = "int add(int a, int b)"
   let ctx_err1 = Context::new(code=code_err1)
-  let r = try Ok(ctx_err1.parse_external_declaration(ctx_err1.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err1.parse_external_declaration(ctx_err1.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: variable cannot have body
   let code_err2 = "int x {}"
   let ctx_err2 = Context::new(code=code_err2)
-  let r = try Ok(ctx_err2.parse_external_declaration(ctx_err2.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err2.parse_external_declaration(ctx_err2.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: function with initializer
   let code_err3 = "int add(int a, int b) = 0 {}"
   let ctx_err3 = Context::new(code=code_err3)
-  let r = try Ok(ctx_err3.parse_external_declaration(ctx_err3.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err3.parse_external_declaration(ctx_err3.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: function definition must have exactly one declarator
   let code_err4 = "int f(), g() { return 0; }"
   let ctx_err4 = Context::new(code=code_err4)
-  let r = try Ok(ctx_err4.parse_external_declaration(ctx_err4.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err4.parse_external_declaration(ctx_err4.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: function definition cannot have extern/register/_Thread_local
   let code_err5 = "extern int f() { return 0; }"
   let ctx_err5 = Context::new(code=code_err5)
-  let r = try Ok(ctx_err5.parse_external_declaration(ctx_err5.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err5.parse_external_declaration(ctx_err5.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: only function declarations can have body
   let code_err6 = "int y { return; }"
   let ctx_err6 = Context::new(code=code_err6)
-  let r = try Ok(ctx_err6.parse_external_declaration(ctx_err6.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err6.parse_external_declaration(ctx_err6.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 }

@@ -74,7 +74,6 @@ test "propeller: bolt fdata -> clusters, cold block left out" {
       #|f g
       #|c 0
       #|
-
     ),
   )
   inspect(
@@ -83,7 +82,6 @@ test "propeller: bolt fdata -> clusters, cold block left out" {
       #|f
       #|g
       #|
-
     ),
   )
 }
@@ -92,7 +90,9 @@ test "propeller: bolt fdata -> clusters, cold block left out" {
 test "propeller: perf LBR brstack -> clusters" {
   let fs = parse_bb_addr_map(bbmap_text)
   // newest first: 0x102e->0x1010 then (older) 0x100e->0x1020
-  apply_brstack(fs, " 0x102e/0x1010/P/-/-/1  0x100e/0x1020/P/-/-/1\n 0x102e/0x1010/P/-/-/1  0x100e/0x1020/P/-/-/1\n")
+  apply_brstack(
+    fs, " 0x102e/0x1010/P/-/-/1  0x100e/0x1020/P/-/-/1\n 0x102e/0x1010/P/-/-/1  0x100e/0x1020/P/-/-/1\n",
+  )
   let (cc, _) = propeller_profiles(fs)
   inspect(
     cc,

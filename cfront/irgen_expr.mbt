@@ -18,7 +18,7 @@ fn IRGen::var_addr(self : IRGen, o : Obj) -> String {
 }
 
 ///|
-fn lval_align(n : Node) -> Int {
+fn lval_align(n : Node) -> Int32 {
   match n.kind {
     NMember => {
       let m = n.member.unwrap()
@@ -35,10 +35,18 @@ fn lval_align(n : Node) -> Int {
 }
 
 ///|
-fn IRGen::load(self : IRGen, addr : String, ty : CType, align : Int, lv? : Node) -> String {
+fn IRGen::load(
+  self : IRGen,
+  addr : String,
+  ty : CType,
+  align : Int32,
+  lv? : Node,
+) -> String {
   let v = self.fresh()
   let vol = if ty.is_volatile { "volatile " } else { "" }
-  self.emit("\{v} = load \{vol}\{ty.llty()}, ptr \{addr}, align \{align.max(1)}\{self.tbaa(ty, lv)}")
+  self.emit(
+    "\{v} = load \{vol}\{ty.llty()}, ptr \{addr}, align \{align.max(1)}\{self.tbaa(ty, lv)}",
+  )
   v
 }
 
@@ -85,9 +93,18 @@ fn via_union(n : Node) -> Bool {
 }
 
 ///|
-fn IRGen::store(self : IRGen, v : String, addr : String, ty : CType, align : Int, lv? : Node) -> Unit {
+fn IRGen::store(
+  self : IRGen,
+  v : String,
+  addr : String,
+  ty : CType,
+  align : Int32,
+  lv? : Node,
+) -> Unit {
   let vol = if ty.is_volatile { "volatile " } else { "" }
-  self.emit("store \{vol}\{ty.llty()} \{v}, ptr \{addr}, align \{align.max(1)}\{self.tbaa(ty, lv)}")
+  self.emit(
+    "store \{vol}\{ty.llty()} \{v}, ptr \{addr}, align \{align.max(1)}\{self.tbaa(ty, lv)}",
+  )
 }
 
 ///|
@@ -125,7 +142,11 @@ fn IRGen::addr(self : IRGen, n : Node) -> String {
           Some((c, off, idx)) => {
             let (sfx, stride, inoff) = c.place[off]
             let arr = "@" + quote_name(c.obj.llname + sfx)
-            let base = if inoff == 0 { arr } else { self.gep(arr, inoff.to_string()) }
+            let base = if inoff == 0 {
+              arr
+            } else {
+              self.gep(arr, inoff.to_string())
+            }
             match idx {
               None => return base
               Some(ix) => {
@@ -195,12 +216,19 @@ fn ty_ulong_ptr() -> CType {
 }
 
 ///|
-fn IRGen::load_bitfield(self : IRGen, addr : String, m : Member, align : Int) -> String {
+fn IRGen::load_bitfield(
+  self : IRGen,
+  addr : String,
+  m : Member,
+  align : Int32,
+) -> String {
   let st = m.ty
   let bits = st.size * 8
   let lt = "i\{bits}"
   let raw = self.fresh()
-  self.emit("\{raw} = load \{lt}, ptr \{addr}, align \{align.min(st.align).max(1)}")
+  self.emit(
+    "\{raw} = load \{lt}, ptr \{addr}, align \{align.min(st.align).max(1)}",
+  )
   let shl = bits - m.bit_width - m.bit_offset
   let sh = bits - m.bit_width
   let a = self.fresh()
@@ -215,7 +243,7 @@ fn IRGen::load_bitfield(self : IRGen, addr : String, m : Member, align : Int) ->
 }
 
 ///|
-fn ty_of_bits(bits : Int, unsigned : Bool) -> CType {
+fn ty_of_bits(bits : Int32, unsigned : Bool) -> CType {
   let t = match bits {
     8 => ty_char()
     16 => ty_short()
@@ -229,7 +257,13 @@ fn ty_of_bits(bits : Int, unsigned : Bool) -> CType {
 }
 
 ///|
-fn IRGen::store_bitfield(self : IRGen, addr : String, m : Member, v : String, align : Int) -> String {
+fn IRGen::store_bitfield(
+  self : IRGen,
+  addr : String,
+  m : Member,
+  v : String,
+  align : Int32,
+) -> String {
   let st = m.ty
   let bits = st.size * 8
   let lt = "i\{bits}"
@@ -267,7 +301,7 @@ fn IRGen::store_bitfield(self : IRGen, addr : String, m : Member, v : String, al
 }
 
 ///|
-fn mask_str(mask : Int64, off : Int, bits : Int) -> String {
+fn mask_str(mask : Int64, off : Int32, bits : Int32) -> String {
   if bits == 128 {
     // compute in two halves using a decimal-free hex constant is awkward;
     // fall back to shl in i128 via constant expression
@@ -278,7 +312,7 @@ fn mask_str(mask : Int64, off : Int, bits : Int) -> String {
 }
 
 ///|
-fn mask_str_inv(mask : Int64, off : Int, bits : Int) -> String {
+fn mask_str_inv(mask : Int64, off : Int32, bits : Int32) -> String {
   if bits == 128 {
     return "xor (i128 shl (i128 \{mask}, i128 \{off}), i128 -1)"
   }
@@ -287,16 +321,21 @@ fn mask_str_inv(mask : Int64, off : Int, bits : Int) -> String {
 }
 
 ///|
-fn trunc_signed(v : Int64, bits : Int) -> Int64 {
+fn trunc_signed(v : Int64, bits : Int32) -> Int64 {
   if bits >= 64 {
     v
   } else {
-    (v << (64 - bits)) >> (64 - bits)
+    v << (64 - bits) >> (64 - bits)
   }
 }
 
 ///|
-fn IRGen::cast_val(self : IRGen, v : String, from : CType, to : CType) -> String {
+fn IRGen::cast_val(
+  self : IRGen,
+  v : String,
+  from : CType,
+  to : CType,
+) -> String {
   if to.kind == TVoid {
     return ""
   }
@@ -314,7 +353,10 @@ fn IRGen::cast_val(self : IRGen, v : String, from : CType, to : CType) -> String
     return v
   }
   let fptr = fk == TPtr || fk == TArray || fk == TFunc || fk == TVLA
-  let tptr = to.kind == TPtr || to.kind == TFunc || to.kind == TVLA || to.kind == TArray
+  let tptr = to.kind == TPtr ||
+    to.kind == TFunc ||
+    to.kind == TVLA ||
+    to.kind == TArray
   if fptr && tptr {
     return v
   }
@@ -383,7 +425,7 @@ fn IRGen::cast_val(self : IRGen, v : String, from : CType, to : CType) -> String
 }
 
 ///|
-fn fl_rank(t : CType) -> Int {
+fn fl_rank(t : CType) -> Int32 {
   match t.kind {
     TFloat => 0
     TDouble => 1
@@ -436,14 +478,21 @@ fn IRGen::compare(self : IRGen, n : Node) -> String {
     }
     self.emit("\{r} = fcmp \{op} \{lt.llty()} \{a}, \{b}")
   } else {
-    let uns = lt.is_unsigned || lt.is_ptr_like() || lt.kind == TFunc || lt.kind == TBool
+    let uns = lt.is_unsigned ||
+      lt.is_ptr_like() ||
+      lt.kind == TFunc ||
+      lt.kind == TBool
     let op = match n.kind {
       NEq => "eq"
       NNe => "ne"
       NLt => if uns { "ult" } else { "slt" }
       _ => if uns { "ule" } else { "sle" }
     }
-    let ty = if lt.is_ptr_like() || lt.kind == TFunc { "ptr" } else { lt.llty() }
+    let ty = if lt.is_ptr_like() || lt.kind == TFunc {
+      "ptr"
+    } else {
+      lt.llty()
+    }
     self.emit("\{r} = icmp \{op} \{ty} \{a}, \{b}")
   }
   r
@@ -502,7 +551,10 @@ fn IRGen::expr(self : IRGen, n : Node) -> String {
         return self.addr(n)
       }
       let a = self.addr(n)
-      if t.kind == TArray || t.kind == TStruct || t.kind == TUnion || t.kind == TFunc ||
+      if t.kind == TArray ||
+        t.kind == TStruct ||
+        t.kind == TUnion ||
+        t.kind == TFunc ||
         t.kind == TVLA {
         return a
       }
@@ -638,8 +690,16 @@ fn IRGen::expr(self : IRGen, n : Node) -> String {
       self.emit("\{p} = phi \{ty} \{incoming.join(", ")}")
       p
     }
-    NAdd | NSub | NMul | NDiv | NMod | NBitAnd | NBitOr | NBitXor | NShl | NShr =>
-      self.binary(n)
+    NAdd
+    | NSub
+    | NMul
+    | NDiv
+    | NMod
+    | NBitAnd
+    | NBitOr
+    | NBitXor
+    | NShl
+    | NShr => self.binary(n)
     NFuncall => self.funcall(n)
     NStmtExpr => {
       let body = n.body
@@ -675,7 +735,8 @@ fn IRGen::binary(self : IRGen, n : Node) -> String {
   let t = n.t()
   let lt = n.l().t()
   // pointer arithmetic (rhs already scaled to bytes)
-  if (n.kind == NAdd || n.kind == NSub) && (t.kind == TPtr || t.kind == TFunc) &&
+  if (n.kind == NAdd || n.kind == NSub) &&
+    (t.kind == TPtr || t.kind == TFunc) &&
     (lt.is_ptr_like() || lt.kind == TFunc) {
     let p = self.expr(n.l())
     let off0 = self.expr(n.r())
@@ -710,7 +771,11 @@ fn IRGen::binary(self : IRGen, n : Node) -> String {
       NDiv => "fdiv"
       _ => "frem"
     }
-    let fl = if self.opts.fp_flags != "" { self.opts.fp_flags + " " } else { "" }
+    let fl = if self.opts.fp_flags != "" {
+      self.opts.fp_flags + " "
+    } else {
+      ""
+    }
     self.emit("\{r} = \{op} \{fl}\{ty} \{a}, \{b}")
     return r
   }

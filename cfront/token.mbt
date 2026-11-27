@@ -16,7 +16,7 @@ pub enum TokKind {
 pub struct SrcFile {
   name : String
   display : String
-  idx : Int
+  idx : Int32
   contents : Bytes
 }
 
@@ -25,7 +25,7 @@ pub struct Token {
   mut kind : TokKind
   mut text : String
   file : SrcFile
-  mut line : Int
+  mut line : Int32
   mut at_bol : Bool
   mut has_space : Bool
   mut hideset : Array[String]
@@ -36,14 +36,14 @@ pub struct Token {
   mut ival_hi : Int64
   mut fval : Double
   mut lit_ty : CType?
-  mut str_data : Array[Int] // decoded elements (chars or wide units)
-  mut line_delta : Int
+  mut str_data : Array[Int32] // decoded elements (chars or wide units)
+  mut line_delta : Int32
   mut filename_override : String
 }
 
 ///|
 pub fn Token::copy(self : Token) -> Token {
-  { ..self }
+  { ..self, }
 }
 
 ///|
@@ -87,13 +87,18 @@ let file_list : Array[SrcFile] = []
 
 ///|
 pub fn new_file(name : String, contents : Bytes) -> SrcFile {
-  let f = { name, display: name, idx: file_list.length(), contents }
+  let f = { name, display: name, idx: file_list.length(), contents, }
   file_list.push(f)
   f
 }
 
 ///|
-fn new_token(kind : TokKind, text : String, file : SrcFile, line : Int) -> Token {
+fn new_token(
+  kind : TokKind,
+  text : String,
+  file : SrcFile,
+  line : Int32,
+) -> Token {
   {
     kind,
     text,
@@ -115,7 +120,7 @@ fn new_token(kind : TokKind, text : String, file : SrcFile, line : Int) -> Token
 }
 
 ///|
-pub fn eof_token(file : SrcFile, line : Int) -> Token {
+pub fn eof_token(file : SrcFile, line : Int32) -> Token {
   new_token(KEOF, "", file, line)
 }
 
@@ -124,12 +129,12 @@ let punct3 : Array[String] = ["<<=", ">>=", "...", "%:%:"]
 
 ///|
 let punct2 : Array[String] = [
-  "==", "!=", "<=", ">=", "->", "+=", "-=", "*=", "/=", "++", "--", "%=", "&=",
-  "|=", "^=", "&&", "||", "<<", ">>", "##", "<:", ":>", "<%", "%>", "%:",
+  "==", "!=", "<=", ">=", "->", "+=", "-=", "*=", "/=", "++", "--", "%=", "&=", "|=",
+  "^=", "&&", "||", "<<", ">>", "##", "<:", ":>", "<%", "%>", "%:",
 ]
 
 ///|
-fn match_at(b : Bytes, i : Int, s : String) -> Bool {
+fn match_at(b : Bytes, i : Int32, s : String) -> Bool {
   let n = s.length()
   if i + n > b.length() {
     return false
@@ -143,7 +148,7 @@ fn match_at(b : Bytes, i : Int, s : String) -> Bool {
 }
 
 ///|
-fn read_punct(b : Bytes, i : Int) -> Int {
+fn read_punct(b : Bytes, i : Int32) -> Int32 {
   if match_at(b, i, "%:%:") {
     return 4
   }
@@ -223,7 +228,7 @@ fn canonicalize(src : Bytes) -> Bytes {
 }
 
 ///|
-fn read_escape(b : Bytes, pos : Int) -> (Int, Int) {
+fn read_escape(b : Bytes, pos : Int32) -> (Int32, Int32) {
   // returns (value, new position); pos points just after the backslash
   let c = b[pos].to_int()
   if c >= '0' && c <= '7' {
@@ -275,7 +280,7 @@ fn read_escape(b : Bytes, pos : Int) -> (Int, Int) {
 }
 
 ///|
-fn encode_utf8(cp : Int, out : Array[Int]) -> Unit {
+fn encode_utf8(cp : Int32, out : Array[Int32]) -> Unit {
   if cp < 0x80 {
     out.push(cp)
   } else if cp < 0x800 {
@@ -294,7 +299,7 @@ fn encode_utf8(cp : Int, out : Array[Int]) -> Unit {
 }
 
 ///|
-fn decode_utf8_at(b : Bytes, p : Int) -> (Int, Int) {
+fn decode_utf8_at(b : Bytes, p : Int32) -> (Int32, Int32) {
   let c = b[p].to_int()
   if c < 0x80 {
     (c, p + 1)
@@ -323,13 +328,13 @@ fn decode_utf8_at(b : Bytes, p : Int) -> (Int, Int) {
 /// `prefix` is "", "u8", "u", "U" or "L".
 fn read_quoted(
   b : Bytes,
-  start : Int,
-  q : Int,
+  start : Int32,
+  q : Int32,
   prefix : String,
   tok : Token,
-) -> Int {
+) -> Int32 {
   let mut p = q + 1
-  let raw : Array[Int] = [] // code points (or bytes for narrow)
+  let raw : Array[Int32] = [] // code points (or bytes for narrow)
   let quote = b[q].to_int()
   while true {
     let c = b[p].to_int()
@@ -374,7 +379,7 @@ fn read_quoted(
     }
     if prefix == "u" {
       // encode as UTF-16
-      let out : Array[Int] = []
+      let out : Array[Int32] = []
       for cp in raw {
         if cp >= 0x10000 {
           let c2 = cp - 0x10000
@@ -514,13 +519,7 @@ pub fn tokenize(file : SrcFile) -> Array[Token] {
     if (c == 'u' || c == 'U' || c == 'L') &&
       i + 1 < n &&
       (b[i + 1] == b'"' || b[i + 1] == b'\'') {
-      let pre = if c == 'u' {
-        "u"
-      } else if c == 'U' {
-        "U"
-      } else {
-        "L"
-      }
+      let pre = if c == 'u' { "u" } else if c == 'U' { "U" } else { "L" }
       i = read_quoted(b, i, i + 1, pre, tok)
       toks.push(tok)
       continue

@@ -2,12 +2,23 @@
 
 ///|
 fn is_returns_twice(name : String) -> Bool {
-  name == "setjmp" || name == "_setjmp" || name == "sigsetjmp" || name == "__sigsetjmp" ||
-  name == "vfork" || name == "savectx" || name == "getcontext"
+  name == "setjmp" ||
+  name == "_setjmp" ||
+  name == "sigsetjmp" ||
+  name == "__sigsetjmp" ||
+  name == "vfork" ||
+  name == "savectx" ||
+  name == "getcontext"
 }
 
 ///|
-fn IRGen::load_parts(self : IRGen, addr : String, parts : Array[String], size : Int, align : Int) -> Array[String] {
+fn IRGen::load_parts(
+  self : IRGen,
+  addr : String,
+  parts : Array[String],
+  size : Int32,
+  align : Int32,
+) -> Array[String] {
   let vals = []
   for k, p in parts {
     let pa = self.gep(addr, (k * 8).to_string())
@@ -21,7 +32,12 @@ fn IRGen::load_parts(self : IRGen, addr : String, parts : Array[String], size : 
 }
 
 ///|
-fn IRGen::store_parts(self : IRGen, addr : String, parts : Array[String], vals : Array[String]) -> Unit {
+fn IRGen::store_parts(
+  self : IRGen,
+  addr : String,
+  parts : Array[String],
+  vals : Array[String],
+) -> Unit {
   for k, p in parts {
     let pa = self.gep(addr, (k * 8).to_string())
     self.emit("store \{p} \{vals[k]}, ptr \{pa}, align 1")
@@ -73,7 +89,9 @@ fn IRGen::funcall(self : IRGen, n : Node) -> String {
     ""
   }
   if lw.sret {
-    args.push("ptr sret([\{fty.ret().size} x i8]) align \{fty.ret().align.max(8)} \{tmp}")
+    args.push(
+      "ptr sret([\{fty.ret().size} x i8]) align \{fty.ret().align.max(8)} \{tmp}",
+    )
     types.push("ptr")
     nfixed += 1
   }
@@ -160,7 +178,13 @@ fn IRGen::funcall(self : IRGen, n : Node) -> String {
 }
 
 ///|
-fn IRGen::call_intr(self : IRGen, ret : String, name : String, args : Array[String], argtys : Array[String]) -> String {
+fn IRGen::call_intr(
+  self : IRGen,
+  ret : String,
+  name : String,
+  args : Array[String],
+  argtys : Array[String],
+) -> String {
   self.intrinsic(name, "declare \{ret} @\{name}(\{argtys.join(", ")})")
   let a = []
   for i, x in args {
@@ -187,7 +211,9 @@ fn IRGen::builtin(self : IRGen, n : Node) -> String {
     let v = self.expr(n.args[1])
     let ty = t.llty()
     let o = self.fresh()
-    self.emit("\{o} = atomicrmw \{op} ptr \{p}, \{ty} \{v} seq_cst, align \{t.size.max(1)}")
+    self.emit(
+      "\{o} = atomicrmw \{op} ptr \{p}, \{ty} \{v} seq_cst, align \{t.size.max(1)}",
+    )
     if parts[2] == "old" {
       return o
     }
@@ -317,7 +343,9 @@ fn IRGen::builtin(self : IRGen, n : Node) -> String {
       let nv = self.expr(n.args[2])
       let ty = et.llty()
       let r = self.fresh()
-      self.emit("\{r} = cmpxchg ptr \{p}, \{ty} \{o}, \{ty} \{nv} seq_cst seq_cst, align \{et.size}")
+      self.emit(
+        "\{r} = cmpxchg ptr \{p}, \{ty} \{o}, \{ty} \{nv} seq_cst seq_cst, align \{et.size}",
+      )
       if b == "bool_compare_and_swap" {
         let s = self.fresh()
         self.emit("\{s} = extractvalue { \{ty}, i1 } \{r}, 1")
@@ -336,7 +364,9 @@ fn IRGen::builtin(self : IRGen, n : Node) -> String {
       let e = self.load(ep, et, et.align)
       let nv = self.expr(n.args[2])
       let r = self.fresh()
-      self.emit("\{r} = cmpxchg ptr \{p}, \{ty} \{e}, \{ty} \{nv} seq_cst seq_cst, align \{et.size}")
+      self.emit(
+        "\{r} = cmpxchg ptr \{p}, \{ty} \{e}, \{ty} \{nv} seq_cst seq_cst, align \{et.size}",
+      )
       let old = self.fresh()
       self.emit("\{old} = extractvalue { \{ty}, i1 } \{r}, 0")
       self.store(old, ep, et, et.align)
@@ -347,14 +377,18 @@ fn IRGen::builtin(self : IRGen, n : Node) -> String {
     "atomic_load" => {
       let p = self.expr(n.args[0])
       let r = self.fresh()
-      self.emit("\{r} = load atomic \{t.llty()}, ptr \{p} seq_cst, align \{t.size.max(1)}")
+      self.emit(
+        "\{r} = load atomic \{t.llty()}, ptr \{p} seq_cst, align \{t.size.max(1)}",
+      )
       r
     }
     "atomic_store" => {
       let p = self.expr(n.args[0])
       let et = n.args[1].t()
       let v = self.expr(n.args[1])
-      self.emit("store atomic \{et.llty()} \{v}, ptr \{p} seq_cst, align \{et.size.max(1)}")
+      self.emit(
+        "store atomic \{et.llty()} \{v}, ptr \{p} seq_cst, align \{et.size.max(1)}",
+      )
       ""
     }
     _ => {
@@ -428,7 +462,11 @@ fn IRGen::va_arg(self : IRGen, n : Node) -> String {
     let fp64 = self.fresh()
     self.emit("\{fp64} = zext i32 \{fp} to i64")
     if !ty.is_aggregate() && parts.length() == 1 {
-      reg_val = if ns == 1 { self.gep_raw(rs, fp64) } else { self.gep_raw(rs, gp64) }
+      reg_val = if ns == 1 {
+        self.gep_raw(rs, fp64)
+      } else {
+        self.gep_raw(rs, gp64)
+      }
     } else {
       let tmp = self.alloca_tmp(ty)
       let mut gi = 0
@@ -489,7 +527,9 @@ fn IRGen::va_arg(self : IRGen, n : Node) -> String {
     self.br(lend)
     self.label(lend)
     let p = self.fresh()
-    self.emit("\{p} = phi ptr [ \{reg_val}, %\{reg_block} ], [ \{ova}, %\{mb} ]")
+    self.emit(
+      "\{p} = phi ptr [ \{reg_val}, %\{reg_block} ], [ \{ova}, %\{mb} ]",
+    )
     p
   }
   if ty.is_aggregate() {
@@ -504,7 +544,11 @@ fn IRGen::va_arg(self : IRGen, n : Node) -> String {
 
 ///|
 fn map_reg_name(r0 : String) -> String {
-  let r = if r0.has_prefix("%") { r0.view(start_offset=1).to_string() } else { r0 }
+  let r = if r0.has_prefix("%") {
+    r0.view(start_offset=1).to_string()
+  } else {
+    r0
+  }
   match r {
     "rax" | "eax" | "ax" | "al" | "ah" => "ax"
     "rbx" | "ebx" | "bx" | "bl" | "bh" => "bx"
@@ -529,7 +573,7 @@ fn map_constraint(c : String, is_const : Bool) -> (String, Bool) {
   let mut tied = ""
   for i in 0..<c.length() {
     let ch = c.at(i).to_int()
-    match Int::unsafe_to_char(ch) {
+    match Int32::unsafe_to_char(ch) {
       '=' | '+' | '&' | '%' | '*' | '#' | '?' | '!' | ',' => ()
       'r' | 'q' | 'Q' | 'R' | 'l' => has_reg = true
       'g' => {
@@ -537,8 +581,19 @@ fn map_constraint(c : String, is_const : Bool) -> (String, Bool) {
         has_imm = true
       }
       'm' | 'o' | 'V' | '<' | '>' => has_mem = true
-      'i' | 'n' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'e' | 'Z' | 'E' | 'F' | 's' =>
-        has_imm = true
+      'i'
+      | 'n'
+      | 'I'
+      | 'J'
+      | 'K'
+      | 'L'
+      | 'M'
+      | 'N'
+      | 'e'
+      | 'Z'
+      | 'E'
+      | 'F'
+      | 's' => has_imm = true
       'a' => sb.write_string("{ax}")
       'b' => sb.write_string("{bx}")
       'c' => sb.write_string("{cx}")
@@ -546,8 +601,12 @@ fn map_constraint(c : String, is_const : Bool) -> (String, Bool) {
       'S' => sb.write_string("{si}")
       'D' => sb.write_string("{di}")
       'A' => sb.write_string("A")
-      'x' | 'y' | 'Y' | 'f' | 't' | 'u' | 'X' => sb.write_char(Int::unsafe_to_char(ch))
-      _ => if is_digit(ch) { tied = tied + Int::unsafe_to_char(ch).to_string() }
+      'x' | 'y' | 'Y' | 'f' | 't' | 'u' | 'X' =>
+        sb.write_char(Int32::unsafe_to_char(ch))
+      _ =>
+        if is_digit(ch) {
+          tied = tied + Int32::unsafe_to_char(ch).to_string()
+        }
     }
   }
   if tied != "" {
@@ -573,7 +632,7 @@ fn map_constraint(c : String, is_const : Bool) -> (String, Bool) {
 }
 
 ///|
-fn convert_asm_template(s : String, names : Map[String, Int]) -> String {
+fn convert_asm_template(s : String, names : Map[String, Int32]) -> String {
   let sb = StringBuilder()
   let n = s.length()
   let mut i = 0
@@ -585,7 +644,7 @@ fn convert_asm_template(s : String, names : Map[String, Int]) -> String {
       continue
     }
     if c != '%' || i + 1 >= n {
-      sb.write_char(Int::unsafe_to_char(c))
+      sb.write_char(Int32::unsafe_to_char(c))
       i += 1
       continue
     }
@@ -601,15 +660,16 @@ fn convert_asm_template(s : String, names : Map[String, Int]) -> String {
       continue
     }
     if d == '{' || d == '|' || d == '}' {
-      sb.write_string("$" + Int::unsafe_to_char(d).to_string())
+      sb.write_string("$" + Int32::unsafe_to_char(d).to_string())
       i += 2
       continue
     }
     let mut j = i + 1
     let mut modifier = ""
-    if (d >= 'a' && d <= 'z' || d >= 'A' && d <= 'Z') && j + 1 < n &&
+    if ((d >= 'a' && d <= 'z') || (d >= 'A' && d <= 'Z')) &&
+      j + 1 < n &&
       (is_digit(s.at(j + 1).to_int()) || s.at(j + 1).to_int() == '[') {
-      modifier = Int::unsafe_to_char(d).to_string()
+      modifier = Int32::unsafe_to_char(d).to_string()
       j += 1
     }
     let mut num = -1
@@ -652,7 +712,7 @@ fn llvm_string_escape(s : String) -> String {
       sb.write_char('\\')
       sb.write_string(hex2(c & 255))
     } else {
-      sb.write_char(Int::unsafe_to_char(c))
+      sb.write_char(Int32::unsafe_to_char(c))
     }
   }
   sb.to_string()
@@ -662,7 +722,7 @@ fn llvm_string_escape(s : String) -> String {
 fn IRGen::asm_stmt(self : IRGen, n : Node) -> Unit {
   let cons = []
   let args = []
-  let names : Map[String, Int] = {}
+  let names : Map[String, Int32] = {}
   let direct_outs : Array[(Node, CType)] = []
   let tied_inputs : Array[(String, String)] = [] // (constraint, value)
   let mut idx = 0
@@ -711,7 +771,11 @@ fn IRGen::asm_stmt(self : IRGen, n : Node) -> Unit {
       } else {
         self.expr(op.expr)
       }
-      let lt = if ty.is_ptr_like() || ty.kind == TFunc { "ptr" } else { ty.llty() }
+      let lt = if ty.is_ptr_like() || ty.kind == TFunc {
+        "ptr"
+      } else {
+        ty.llty()
+      }
       args.push("\{lt} \{v}")
     }
     idx += 1
@@ -739,7 +803,11 @@ fn IRGen::asm_stmt(self : IRGen, n : Node) -> Unit {
   } else {
     "{ " + direct_outs.map(x => x.1.llty()).join(", ") + " }"
   }
-  let se = if n.asm_volatile || direct_outs.length() == 0 { "sideeffect " } else { "" }
+  let se = if n.asm_volatile || direct_outs.length() == 0 {
+    "sideeffect "
+  } else {
+    ""
+  }
   let call = "call \{rt} asm \{se}\"\{llvm_string_escape(tmpl)}\", \"\{llvm_string_escape(cons.join(","))}\"(\{args.join(", ")})"
   if rt == "void" {
     self.emit(call)

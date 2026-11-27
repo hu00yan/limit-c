@@ -54,17 +54,19 @@ pub fn lint_no_malloc(globals : Array[Obj]) -> Array[Diag] {
   let out = []
   for g in globals {
     if g.is_function && g.body is Some(_) {
-      walk(g.body, n => if n.kind == NFuncall {
-        match n.l().obj {
-          Some(o) =>
-            if n.l().kind == NVar && alloc_fns.contains(o.name) {
-              out.push({
-                tok: n.tok,
-                rule: "arena-only",
-                msg: "call to '\{o.name}' (profile forbids dynamic allocation; use an arena)",
-              })
-            }
-          None => ()
+      walk(g.body, n => {
+        if n.kind == NFuncall {
+          match n.l().obj {
+            Some(o) =>
+              if n.l().kind == NVar && alloc_fns.contains(o.name) {
+                out.push({
+                  tok: n.tok,
+                  rule: "arena-only",
+                  msg: "call to '\{o.name}' (profile forbids dynamic allocation; use an arena)",
+                })
+              }
+            None => ()
+          }
         }
       })
     }
@@ -78,7 +80,12 @@ fn base_var(n : Node) -> Obj? {
     NVar => n.obj
     NMember | NCast => base_var(n.l())
     NComma => base_var(n.r())
-    NAdd | NSub => if n.l().t().is_ptr_like() { base_var_ptr(n.l()) } else { None }
+    NAdd | NSub =>
+      if n.l().t().is_ptr_like() {
+        base_var_ptr(n.l())
+      } else {
+        None
+      }
     NDeref => None
     _ => None
   }
@@ -105,16 +112,18 @@ pub fn never_written_globals(globals : Array[Obj]) -> Array[Obj] {
   }
   for g in globals {
     if g.is_function && g.body is Some(_) {
-      walk(g.body, n => match n.kind {
-        NAssign => mark(n.l())
-        NAddr => mark(n.l())
-        NVar =>
-          // arrays decay to pointers: any use other than a direct load may write
-          match n.obj {
-            Some(o) => if !o.is_local && o.ty.kind == TArray { () }
-            None => ()
-          }
-        _ => ()
+      walk(g.body, n => {
+        match n.kind {
+          NAssign => mark(n.l())
+          NAddr => mark(n.l())
+          NVar =>
+            // arrays decay to pointers: any use other than a direct load may write
+            match n.obj {
+              Some(o) => if !o.is_local && o.ty.kind == TArray { () }
+              None => ()
+            }
+          _ => ()
+        }
       })
       for o in g.locals {
         ignore(o)
@@ -129,22 +138,27 @@ pub fn never_written_globals(globals : Array[Obj]) -> Array[Obj] {
   // as escaping; handle conservatively via a second walk.
   for g in globals {
     if g.is_function && g.body is Some(_) {
-      walk(g.body, n => if n.kind == NAssign || n.kind == NFuncall {
-        let check = fn(e : Node) {
-          walk(Some(e), m => if m.kind == NVar {
-            match m.obj {
-              Some(o) => if !o.is_local && o.ty.kind == TArray && n.kind == NFuncall { written[o.llname] = true }
-              None => ()
-            }
-          })
-        }
-        if n.kind == NFuncall {
-          for a in n.args {
-            check(a)
+      walk(g.body, n => {
+        if n.kind == NAssign || n.kind == NFuncall {
+          let check = fn(e : Node) {
+            walk(Some(e), m => {
+              if m.kind == NVar {
+                match m.obj {
+                  Some(o) =>
+                    if !o.is_local && o.ty.kind == TArray && n.kind == NFuncall {
+                      written[o.llname] = true
+                    }
+                  None => ()
+                }
+              }
+            })
           }
-        } else {
-          // p = arr (decay into a pointer variable)
-          if n.r().t().kind == TPtr {
+          if n.kind == NFuncall {
+            for a in n.args {
+              check(a)
+            }
+            // p = arr (decay into a pointer variable)
+          } else if n.r().t().kind == TPtr {
             check(n.r())
           }
         }
@@ -153,8 +167,13 @@ pub fn never_written_globals(globals : Array[Obj]) -> Array[Obj] {
   }
   let out = []
   for g in globals {
-    if !g.is_function && g.is_definition && !g.is_extern && !g.ty.is_const &&
-      !g.llname.has_prefix("__lc.anon.") && !written.contains(g.llname) && !g.is_tls {
+    if !g.is_function &&
+      g.is_definition &&
+      !g.is_extern &&
+      !g.ty.is_const &&
+      !g.llname.has_prefix("__lc.anon.") &&
+      !written.contains(g.llname) &&
+      !g.is_tls {
       out.push(g)
     }
   }
@@ -177,26 +196,28 @@ pub fn lint_no_alias(globals : Array[Obj]) -> Array[Diag] {
   let out = []
   for g in globals {
     if g.is_function && g.body is Some(_) {
-      walk(g.body, n => if n.kind == NFuncall {
-        let seen : Map[String, Bool] = {}
-        for a in n.args {
-          if a.t().kind == TPtr {
-            let mut e = a
-            while e.kind == NCast {
-              e = e.l()
-            }
-            match (e.kind, e.obj) {
-              (NVar, Some(o)) => {
-                if seen.contains(o.llname) {
-                  out.push({
-                    tok: a.tok,
-                    rule: "no-pointer-aliasing",
-                    msg: "'\{o.name}' passed to two pointer parameters (profile assumes they never alias)",
-                  })
-                }
-                seen[o.llname] = true
+      walk(g.body, n => {
+        if n.kind == NFuncall {
+          let seen : Map[String, Bool] = {}
+          for a in n.args {
+            if a.t().kind == TPtr {
+              let mut e = a
+              while e.kind == NCast {
+                e = e.l()
               }
-              _ => ()
+              match (e.kind, e.obj) {
+                (NVar, Some(o)) => {
+                  if seen.contains(o.llname) {
+                    out.push({
+                      tok: a.tok,
+                      rule: "no-pointer-aliasing",
+                      msg: "'\{o.name}' passed to two pointer parameters (profile assumes they never alias)",
+                    })
+                  }
+                  seen[o.llname] = true
+                }
+                _ => ()
+              }
             }
           }
         }
@@ -244,7 +265,10 @@ fn soa_match(n : Node, params : Map[String, Obj]) -> (Obj, Member, Node?)? {
   match p.kind {
     NVar =>
       match p.obj {
-        Some(o) => if params.contains(o.llname) { return Some((o, n.member.unwrap(), None)) }
+        Some(o) =>
+          if params.contains(o.llname) {
+            return Some((o, n.member.unwrap(), None))
+          }
         None => ()
       }
     NAdd => {
@@ -281,11 +305,12 @@ pub fn soa_check(f : Obj, soa : Array[String]) -> (Array[Obj], Array[Diag]) {
     return (ps, diags)
   }
   // count matched uses vs all uses of each param
-  let ok_nodes : Map[String, Int] = {}
-  let all_uses : Map[String, Int] = {}
+  let ok_nodes : Map[String, Int32] = {}
+  let all_uses : Map[String, Int32] = {}
   walk(f.body, n => {
     match soa_match(n, params) {
-      Some((o, _, _)) => ok_nodes[o.llname] = ok_nodes.get(o.llname).unwrap_or(0) + 1
+      Some((o, _, _)) =>
+        ok_nodes[o.llname] = ok_nodes.get(o.llname).unwrap_or(0) + 1
       None => ()
     }
     if n.kind == NVar {
@@ -314,24 +339,31 @@ pub fn soa_check(f : Obj, soa : Array[String]) -> (Array[Obj], Array[Diag]) {
 
 ///|
 /// Calls (in this TU) to functions whose definition takes an SoA param.
-pub fn soa_call_violations(globals : Array[Obj], soa : Array[String]) -> Array[Diag] {
+pub fn soa_call_violations(
+  globals : Array[Obj],
+  soa : Array[String],
+) -> Array[Diag] {
   let out = []
   for g in globals {
     if g.is_function && g.body is Some(_) {
-      walk(g.body, n => if n.kind == NFuncall && n.l().kind == NVar {
-        match n.l().obj {
-          Some(o) =>
-            for p in o.ty.params {
-              if p.kind == TPtr && p.elem().kind == TStruct && soa.contains(p.elem().tag) {
-                out.push({
-                  tok: n.tok,
-                  rule: "soa",
-                  msg: "call to '\{o.name}' passes struct \{p.elem().tag} * but the profile converts it to SoA field pointers",
-                })
-                break
+      walk(g.body, n => {
+        if n.kind == NFuncall && n.l().kind == NVar {
+          match n.l().obj {
+            Some(o) =>
+              for p in o.ty.params {
+                if p.kind == TPtr &&
+                  p.elem().kind == TStruct &&
+                  soa.contains(p.elem().tag) {
+                  out.push({
+                    tok: n.tok,
+                    rule: "soa",
+                    msg: "call to '\{o.name}' passes struct \{p.elem().tag} * but the profile converts it to SoA field pointers",
+                  })
+                  break
+                }
               }
-            }
-          None => ()
+            None => ()
+          }
         }
       })
     }
@@ -339,12 +371,13 @@ pub fn soa_call_violations(globals : Array[Obj], soa : Array[String]) -> Array[D
   out
 }
 
-
 ///|
 /// add_type wraps pointer operands in no-op casts to the same pointer type.
 fn strip_ptr_casts(n : Node) -> Node {
   let mut e = n
-  while e.kind == NCast && e.t().kind == TPtr && e.l().t().kind == TPtr &&
+  while e.kind == NCast &&
+        e.t().kind == TPtr &&
+        e.l().t().kind == TPtr &&
         e.t().elem().kind == e.l().t().elem().kind &&
         e.t().elem().size == e.l().t().elem().size {
     e = e.l()

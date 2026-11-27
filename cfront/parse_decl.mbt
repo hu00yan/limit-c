@@ -21,7 +21,7 @@ pub struct VarAttr {
   mut is_extern : Bool
   mut is_inline : Bool
   mut is_tls : Bool
-  mut align : Int
+  mut align : Int32
   mut packed : Bool
   mut weak : Bool
   mut alias_of : String
@@ -31,8 +31,8 @@ pub struct VarAttr {
   mut used : Bool
   mut noreturn : Bool
   fn_attrs : Array[String] // LLVM function attributes (noinline, alwaysinline, cold, hot)
-  mut mode : Int
-  mut vector_size : Int
+  mut mode : Int32
+  mut vector_size : Int32
 }
 
 ///|
@@ -66,13 +66,13 @@ struct Initializer {
   mut expr : Node?
   mut children : Array[Initializer]
   mut mem : Member?
-  mut flex_len : Int
+  mut flex_len : Int32
 }
 
 ///|
 pub struct Parser {
   toks : Array[Token]
-  mut pos : Int
+  mut pos : Int32
   scopes : Array[Scope]
   globals : Array[Obj]
   mut locals : Array[Obj]
@@ -82,10 +82,10 @@ pub struct Parser {
   mut brk_label : String
   mut cont_label : String
   mut current_switch : Node?
-  mut pack : Int
+  mut pack : Int32
   mut restricted : Bool
   mut restricted_from : String
-  mut unique : Int
+  mut unique : Int32
   mut builtin_alloca : Obj?
   mut fn_name_obj : Obj?
   toplevel_asm : Array[String]
@@ -96,7 +96,7 @@ pub fn Parser::new(toks : Array[Token]) -> Parser {
   {
     toks,
     pos: 0,
-    scopes: [{ vars: {}, tags: {} }],
+    scopes: [{ vars: {}, tags: {}, }],
     globals: [],
     locals: [],
     current_fn: None,
@@ -121,7 +121,7 @@ fn Parser::tok(self : Parser) -> Token {
 }
 
 ///|
-fn Parser::peek(self : Parser, k : Int) -> Token {
+fn Parser::peek(self : Parser, k : Int32) -> Token {
   let i = self.pos + k
   if i < self.toks.length() {
     self.toks[i]
@@ -170,13 +170,12 @@ fn Parser::new_unique_name(self : Parser) -> String {
 
 ///|
 fn Parser::enter_scope(self : Parser) -> Unit {
-  self.scopes.push({ vars: {}, tags: {} })
+  self.scopes.push({ vars: {}, tags: {}, })
 }
 
 ///|
 fn Parser::leave_scope(self : Parser) -> Unit {
   let _ = self.scopes.pop()
-
 }
 
 ///|
@@ -207,7 +206,7 @@ fn Parser::find_tag(self : Parser, name : String) -> CType? {
 
 ///|
 fn Parser::push_scope(self : Parser, name : String) -> VarScope {
-  let sc = { obj: None, type_def: None, enum_ty: None, enum_val: 0L }
+  let sc = { obj: None, type_def: None, enum_ty: None, enum_val: 0L, }
   self.scopes[self.scopes.length() - 1].vars[name] = sc
   sc
 }
@@ -218,7 +217,12 @@ fn Parser::push_tag(self : Parser, name : String, ty : CType) -> Unit {
 }
 
 ///|
-fn Parser::new_lvar(self : Parser, name : String, ty : CType, tok : Token) -> Obj {
+fn Parser::new_lvar(
+  self : Parser,
+  name : String,
+  ty : CType,
+  tok : Token,
+) -> Obj {
   let v = new_obj(name, ty, tok)
   v.is_local = true
   self.unique += 1
@@ -263,12 +267,38 @@ fn Parser::new_string_literal(self : Parser, tok : Token) -> Obj {
 fn Parser::is_typename(self : Parser, t : Token) -> Bool {
   if t.kind == KKeyword {
     match t.text {
-      "void" | "_Bool" | "char" | "short" | "int" | "long" | "struct" | "union"
-      | "typedef" | "enum" | "static" | "extern" | "_Alignas" | "signed"
-      | "unsigned" | "const" | "volatile" | "auto" | "register" | "restrict"
-      | "_Noreturn" | "float" | "double" | "typeof" | "inline"
-      | "_Thread_local" | "_Atomic" | "__int128" | "__attribute__"
-      | "__extension__" | "_Complex" | "__label__" => return true
+      "void"
+      | "_Bool"
+      | "char"
+      | "short"
+      | "int"
+      | "long"
+      | "struct"
+      | "union"
+      | "typedef"
+      | "enum"
+      | "static"
+      | "extern"
+      | "_Alignas"
+      | "signed"
+      | "unsigned"
+      | "const"
+      | "volatile"
+      | "auto"
+      | "register"
+      | "restrict"
+      | "_Noreturn"
+      | "float"
+      | "double"
+      | "typeof"
+      | "inline"
+      | "_Thread_local"
+      | "_Atomic"
+      | "__int128"
+      | "__attribute__"
+      | "__extension__"
+      | "_Complex"
+      | "__label__" => return true
       _ => return false
     }
   }
@@ -285,7 +315,7 @@ fn Parser::is_typename(self : Parser, t : Token) -> Bool {
 fn str_contents(t : Token) -> String {
   let sb = StringBuilder()
   for i in 0..<t.str_data.length() {
-    sb.write_char(Int::unsafe_to_char(t.str_data[i]))
+    sb.write_char(Int32::unsafe_to_char(t.str_data[i]))
   }
   sb.to_string()
 }
@@ -303,7 +333,7 @@ fn trim_underscores(s : String) -> String {
 fn Parser::sub(parent : Parser, toks : Array[Token]) -> Parser {
   let t2 = toks.copy()
   t2.push(parent.toks[parent.toks.length() - 1])
-  { ..parent, toks: t2, pos: 0 }
+  { ..parent, toks: t2, pos: 0, }
 }
 
 ///|
@@ -391,8 +421,14 @@ fn Parser::apply_attribute(
         "destructor" => a.destructor = true
         "used" => a.used = true
         "noreturn" => a.noreturn = true
-        "noinline" | "noipa" | "noclone" => if !a.fn_attrs.contains("noinline") { a.fn_attrs.push("noinline") }
-        "always_inline" => if !a.fn_attrs.contains("alwaysinline") { a.fn_attrs.push("alwaysinline") }
+        "noinline" | "noipa" | "noclone" =>
+          if !a.fn_attrs.contains("noinline") {
+            a.fn_attrs.push("noinline")
+          }
+        "always_inline" =>
+          if !a.fn_attrs.contains("alwaysinline") {
+            a.fn_attrs.push("alwaysinline")
+          }
         "cold" => if !a.fn_attrs.contains("cold") { a.fn_attrs.push("cold") }
         "hot" => if !a.fn_attrs.contains("hot") { a.fn_attrs.push("hot") }
         _ => ()
@@ -434,7 +470,7 @@ fn Parser::asm_label(self : Parser) -> String {
 }
 
 ///|
-fn int_of_mode(mode : Int, u : Bool) -> CType {
+fn int_of_mode(mode : Int32, u : Bool) -> CType {
   match mode {
     1 => if u { ty_uchar() } else { ty_char() }
     2 => if u { ty_ushort() } else { ty_short() }

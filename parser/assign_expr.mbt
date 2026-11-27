@@ -273,20 +273,20 @@ test "Assign Expr Parse Test" {
 
   // Setup variables
   let _ = ctx
-  ..add_var("x", CType::int())
-  ..add_var("y", CType::int())
-  ..add_var("z", CType::int())
-  ..add_var("a", CType::int())
-  ..add_var("b", CType::int())
-  ..add_var("c", CType::int())
-  ..add_var("i", CType::int())
-  ..add_var("j", CType::int())
-  ..add_var("k", CType::int())
-  ..add_var("m", CType::int())
-  ..add_var("n", CType::int())
-  ..add_var("p", CType::int())
-  ..add_var("q", CType::int())
-  ..add_var("r", CType::int())
+    ..add_var("x", CType::int())
+    ..add_var("y", CType::int())
+    ..add_var("z", CType::int())
+    ..add_var("a", CType::int())
+    ..add_var("b", CType::int())
+    ..add_var("c", CType::int())
+    ..add_var("i", CType::int())
+    ..add_var("j", CType::int())
+    ..add_var("k", CType::int())
+    ..add_var("m", CType::int())
+    ..add_var("n", CType::int())
+    ..add_var("p", CType::int())
+    ..add_var("q", CType::int())
+    ..add_var("r", CType::int())
 
   // Parse `x` (no assignment)
   let (assign_expr, rest) = ctx.parse_assign_expr(ctx.tokens)
@@ -510,21 +510,21 @@ test "Assign Expr Parse Error Test" {
   let code_err1 = "10 = x"
   let ctx_err1 = Context::new(code=code_err1)
   ctx_err1.add_var("x", CType::int())
-  let r = try Ok(ctx_err1.parse_assign_expr(ctx_err1.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err1.parse_assign_expr(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: assigning to expression (not an lvalue)
   let code_err2 = "x + y = 10"
   let ctx_err2 = Context::new(code=code_err2)
   let _ = ctx_err2..add_var("x", CType::int())..add_var("y", CType::int())
-  let r = try Ok(ctx_err2.parse_assign_expr(ctx_err2.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err2.parse_assign_expr(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: assigning to const variable
   let code_err3 = "c = 10"
   let ctx_err3 = Context::new(code=code_err3)
   ctx_err3.add_var("c", CType::const_with(Int))
-  let r = try Ok(ctx_err3.parse_assign_expr(ctx_err3.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err3.parse_assign_expr(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -536,11 +536,11 @@ test "Assign Expr Eval Test" {
     #|x = 10 ; y += 5 ; a = b = c ;
   let ctx = Context::new(code~, source_file="demo")
   let _ = ctx
-  ..add_var("x", CType::int())
-  ..add_var("y", CType::int())
-  ..add_var("a", CType::int())
-  ..add_var("b", CType::int())
-  ..add_var("c", CType::int())
+    ..add_var("x", CType::int())
+    ..add_var("y", CType::int())
+    ..add_var("a", CType::int())
+    ..add_var("b", CType::int())
+    ..add_var("c", CType::int())
 
   // Parse and eval `42` (just a conditional expr wrapped in AssignExpr)
   let (assign_expr, rest) = ctx.parse_assign_expr(ctx.tokens)
@@ -557,27 +557,27 @@ test "Assign Expr Eval Test" {
   let rest = next_check_point(rest)
   let (assign_expr, rest) = ctx.parse_assign_expr(rest)
   assert_false(assign_expr.is_constant())
-  let r = try Ok(assign_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(assign_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: assignment is not constant
   let rest = next_check_point(rest)
   let (assign_expr, rest) = ctx.parse_assign_expr(rest)
   assert_false(assign_expr.is_constant())
-  let r = try Ok(assign_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(assign_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: compound assignment is not constant
   let rest = next_check_point(rest)
   let (assign_expr, rest) = ctx.parse_assign_expr(rest)
   assert_false(assign_expr.is_constant())
-  let r = try Ok(assign_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(assign_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: chained assignment is not constant
   let rest = next_check_point(rest)
   let (assign_expr, _rest) = ctx.parse_assign_expr(rest)
   assert_false(assign_expr.is_constant())
-  let r = try Ok(assign_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(assign_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

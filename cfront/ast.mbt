@@ -54,7 +54,7 @@ pub enum NK {
 
 ///|
 pub struct Relocation {
-  offset : Int
+  offset : Int32
   label : String
   addend : Int64
 }
@@ -109,7 +109,7 @@ pub struct Obj {
   mut ty : CType
   tok : Token
   mut is_local : Bool
-  mut align : Int
+  mut align : Int32
   mut llname : String
   mut is_function : Bool
   mut is_definition : Bool
@@ -146,7 +146,7 @@ pub struct Obj {
 }
 
 ///|
-let llname_counter : Ref[Int] = { val: 0 }
+let llname_counter : Ref[Int32] = { val: 0, }
 
 ///|
 pub fn new_obj(name : String, ty : CType, tok : Token) -> Obj {

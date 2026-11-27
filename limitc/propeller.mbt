@@ -15,9 +15,9 @@
 
 ///|
 struct PBlock {
-  id : Int
-  off : Int // offset from the function start
-  size : Int
+  id : Int32
+  off : Int32 // offset from the function start
+  size : Int32
 }
 
 ///|
@@ -25,7 +25,7 @@ struct PFunc {
   name : String
   addr : Int64
   blocks : Array[PBlock]
-  count : Map[Int, Int64] // block id -> executions
+  count : Map[Int32, Int64] // block id -> executions
   edges : Map[String, Int64] // "src>dst" -> count
 }
 
@@ -70,11 +70,17 @@ pub fn parse_bb_addr_map(text : String) -> Map[String, PFunc] {
   for raw in text.split("\n") {
     let l = raw.trim(chars=" \t").to_string()
     if l.has_prefix("At: ") {
-      cur = Some({ name: "", addr: hex_or_dec(l.view(start_offset=4).to_string()), blocks: [], count: {}, edges: {} })
+      cur = Some({
+        name: "",
+        addr: hex_or_dec(l.view(start_offset=4).to_string()),
+        blocks: [],
+        count: {},
+        edges: {},
+      })
     } else if l.has_prefix("Name: ") {
       match cur {
         Some(f) => {
-          let f2 = { ..f, name: l.view(start_offset=6).to_string() }
+          let f2 = { ..f, name: l.view(start_offset=6).to_string(), }
           cur = Some(f2)
           fs[f2.name] = f2
           base = f2.addr
@@ -107,7 +113,7 @@ pub fn parse_bb_addr_map(text : String) -> Map[String, PFunc] {
 }
 
 ///|
-fn PFunc::block_at(f : PFunc, off : Int) -> PBlock? {
+fn PFunc::block_at(f : PFunc, off : Int32) -> PBlock? {
   for b in f.blocks {
     if off >= b.off && off < b.off + b.size.max(1) {
       return Some(b)
@@ -117,13 +123,13 @@ fn PFunc::block_at(f : PFunc, off : Int) -> PBlock? {
 }
 
 ///|
-fn PFunc::add_edge(f : PFunc, s : Int, t : Int, c : Int64) -> Unit {
+fn PFunc::add_edge(f : PFunc, s : Int32, t : Int32, c : Int64) -> Unit {
   let k = "\{s}>\{t}"
   f.edges[k] = f.edges.get(k).unwrap_or(0L) + c
 }
 
 ///|
-fn PFunc::bump(f : PFunc, id : Int, c : Int64) -> Unit {
+fn PFunc::bump(f : PFunc, id : Int32, c : Int64) -> Unit {
   f.count[id] = f.count.get(id).unwrap_or(0L) + c
 }
 
@@ -172,7 +178,7 @@ pub fn apply_fdata(fs : Map[String, PFunc], text : String) -> Unit {
 pub fn apply_brstack(fs : Map[String, PFunc], text : String) -> Unit {
   let funcs = fs.values().to_array()
   funcs.sort_by_key(f => f.addr)
-  fn find(a : Int64) -> (PFunc, Int)? {
+  fn find(a : Int64) -> (PFunc, Int32)? {
     // binary search on start address
     let mut lo = 0
     let mut hi = funcs.length() - 1
@@ -200,7 +206,9 @@ pub fn apply_brstack(fs : Map[String, PFunc], text : String) -> Unit {
     let recs : Array[(Int64, Int64)] = []
     for tok in raw.to_string().split(" ") {
       let parts = tok.to_string().split("/").map(x => x.to_string()).to_array()
-      if parts.length() >= 2 && parts[0].has_prefix("0x") && parts[1].has_prefix("0x") {
+      if parts.length() >= 2 &&
+        parts[0].has_prefix("0x") &&
+        parts[1].has_prefix("0x") {
         recs.push((hex_or_dec(parts[0]), hex_or_dec(parts[1])))
       }
     }
@@ -253,17 +261,19 @@ pub fn apply_brstack(fs : Map[String, PFunc], text : String) -> Unit {
 /// Greedy chain layout of the executed blocks (entry first, then the
 /// hottest unplaced successor, else the hottest remaining block);
 /// unexecuted blocks are left out and go to the function's .cold section.
-pub fn PFunc::layout(f : PFunc) -> Array[Int] {
+pub fn PFunc::layout(f : PFunc) -> Array[Int32] {
   let hot = f.blocks.filter(b => f.count.get(b.id).unwrap_or(0L) > 0L)
   if hot.length() == 0 || f.blocks.length() == 0 {
     return []
   }
   let entry = f.blocks[0].id
-  let placed : Map[Int, Bool] = {}
+  let placed : Map[Int32, Bool] = {}
   placed[entry] = true
   let order = [entry]
   let mut cur = entry
-  while order.length() < hot.length() + (if f.count.get(entry).unwrap_or(0L) > 0L { 0 } else { 1 }) {
+  while order.length() <
+        hot.length() +
+        (if f.count.get(entry).unwrap_or(0L) > 0L { 0 } else { 1 }) {
     let mut best = -1
     let mut bc = 0L
     for b in hot {
@@ -315,7 +325,13 @@ pub fn propeller_profiles(fs : Map[String, PFunc]) -> (String, String) {
     let sb = b.blocks.fold(init=1, (s, b) => s + b.size)
     let da = a.total().to_double() / sa.to_double()
     let db = b.total().to_double() / sb.to_double()
-    if da > db { -1 } else if da < db { 1 } else { a.name.compare(b.name) }
+    if da > db {
+      -1
+    } else if da < db {
+      1
+    } else {
+      a.name.compare(b.name)
+    }
   })
   let cc = StringBuilder::new()
   let ld = StringBuilder::new()
@@ -336,21 +352,35 @@ pub fn propeller_profiles(fs : Map[String, PFunc]) -> (String, String) {
 }
 
 ///|
-fn propeller_convert_files(bin : String, prof : String, outdir : String) -> Int {
+fn propeller_convert_files(
+  bin : String,
+  prof : String,
+  outdir : String,
+) -> Int32 {
   let tmp = "/tmp/limitc-bbmap-\{@llvm.now_ns()}.txt"
   let ro = llvm_bindir() + "/llvm-readobj"
-  if @llvm.system("\{shell_quote(ro)} --bb-addr-map \{shell_quote(bin)} > \{tmp} 2>/dev/null") != 0 {
-    @cfront.eprint("limitc: llvm-readobj --bb-addr-map failed (build \{bin} with -fbasic-block-address-map)\n")
+  if @llvm.system(
+      "\{shell_quote(ro)} --bb-addr-map \{shell_quote(bin)} > \{tmp} 2>/dev/null",
+    ) !=
+    0 {
+    @cfront.eprint(
+      "limitc: llvm-readobj --bb-addr-map failed (build \{bin} with -fbasic-block-address-map)\n",
+    )
     return 1
   }
   let fs = parse_bb_addr_map(read_text(tmp))
   let _ = @llvm.system("rm -f \{tmp}")
   if fs.length() == 0 {
-    @cfront.eprint("limitc: \{bin} has no basic block address map (build it with -fbasic-block-address-map)\n")
+    @cfront.eprint(
+      "limitc: \{bin} has no basic block address map (build it with -fbasic-block-address-map)\n",
+    )
     return 1
   }
   let text = read_text(prof)
-  if text.contains("brstack") || text.contains("/P/") || text.contains("/M/") || text.contains("/-/") {
+  if text.contains("brstack") ||
+    text.contains("/P/") ||
+    text.contains("/M/") ||
+    text.contains("/-/") {
     apply_brstack(fs, text)
   } else {
     apply_fdata(fs, text)
@@ -378,7 +408,9 @@ fn propeller_convert(args : Array[String]) -> Unit {
     i += 1
   }
   if pos.length() != 2 {
-    @cfront.die("usage: limitc --propeller-convert BINARY (PROFILE.fdata | perf-script-brstack.txt) -o DIR")
+    @cfront.die(
+      "usage: limitc --propeller-convert BINARY (PROFILE.fdata | perf-script-brstack.txt) -o DIR",
+    )
   }
   @cfront.exit_process(propeller_convert_files(pos[0], pos[1], out))
 }
@@ -404,7 +436,11 @@ fn propeller_train(args : Array[String]) -> Unit {
     }
     i += 1
   }
-  let abs = if out.has_prefix("/") { out } else { @env.current_dir().unwrap_or(".") + "/" + out }
+  let abs = if out.has_prefix("/") {
+    out
+  } else {
+    @env.current_dir().unwrap_or(".") + "/" + out
+  }
   let lab = abs + ".prop-labels"
   let inst = abs + ".prop-inst"
   let fd = abs + ".prop.fdata"
@@ -415,18 +451,27 @@ fn propeller_train(args : Array[String]) -> Unit {
       @cfront.die("propeller: \{what} failed: \{cmd}")
     }
   }
-  step("labels build", "\{shell_quote(self_exe)} \{base} -fbasic-block-address-map -fuse-ld=lld -Wl,--emit-relocs -o \{shell_quote(lab)}")
+  step(
+    "labels build",
+    "\{shell_quote(self_exe)} \{base} -fbasic-block-address-map -fuse-ld=lld -Wl,--emit-relocs -o \{shell_quote(lab)}",
+  )
   let _ = @llvm.system("rm -f \{shell_quote(fd)}")
   // BOLT instrumentation is only the profiler here (functions it cannot
   // rewrite, e.g. computed-goto interpreters, are skipped and stay unprofiled)
-  if !bolt_run_v(false, "\{shell_quote(lab)} -instrument -instrumentation-file=\{shell_quote(fd)} -o \{shell_quote(inst)}") {
+  if !bolt_run_v(
+      false,
+      "\{shell_quote(lab)} -instrument -instrumentation-file=\{shell_quote(fd)} -o \{shell_quote(inst)}",
+    ) {
     @cfront.die("propeller: llvm-bolt -instrument failed")
   }
   step("training", train.replace_all(old="{}", new=shell_quote(inst)))
   if propeller_convert_files(lab, fd, dir) != 0 {
     @cfront.die("propeller: profile conversion failed")
   }
-  step("optimized build", "\{shell_quote(self_exe)} \{base} --propeller-profile=\{shell_quote(dir)} -o \{shell_quote(out)}")
+  step(
+    "optimized build",
+    "\{shell_quote(self_exe)} \{base} --propeller-profile=\{shell_quote(dir)} -o \{shell_quote(out)}",
+  )
   let _ = @llvm.system("rm -f \{shell_quote(inst)} \{shell_quote(lab)}")
   @cfront.exit_process(0)
 }

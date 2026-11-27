@@ -6,7 +6,12 @@
 
 ///|
 #borrow(a, b)
-extern "C" fn lc_z3_equiv(a : Bytes, b : Bytes, width : Int, timeout_ms : Int) -> Int = "lc_z3_equiv"
+extern "C" fn lc_z3_equiv(
+  a : Bytes,
+  b : Bytes,
+  width : Int32,
+  timeout_ms : Int32,
+) -> Int32 = "lc_z3_equiv"
 
 ///|
 fn cstr(s : String) -> Bytes {
@@ -21,19 +26,20 @@ fn cstr(s : String) -> Bytes {
 
 ///|
 /// 1 proved, 0 refuted, -1 unknown
-pub fn z3_equiv(a : String, b : String, width : Int) -> Int {
+pub fn z3_equiv(a : String, b : String, width : Int32) -> Int32 {
   lc_z3_equiv(cstr(a), cstr(b), width, 500)
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Expr {
-  Leaf(Int)
+  Leaf(Int32)
   Const(Int64)
   Bin(String, Expr, Expr)
-} derive(Eq, Debug)
+}
 
 ///|
-pub fn Expr::cost(self : Expr) -> Int {
+pub fn Expr::cost(self : Expr) -> Int32 {
   match self {
     Bin(_, a, b) => 1 + a.cost() + b.cost()
     _ => 0
@@ -50,7 +56,7 @@ pub fn Expr::to_sexpr(self : Expr) -> String {
 }
 
 ///|
-fn mask(v : Int64, w : Int) -> Int64 {
+fn mask(v : Int64, w : Int32) -> Int64 {
   if w >= 64 {
     v
   } else {
@@ -59,16 +65,16 @@ fn mask(v : Int64, w : Int) -> Int64 {
 }
 
 ///|
-fn sext(v : Int64, w : Int) -> Int64 {
+fn sext(v : Int64, w : Int32) -> Int64 {
   if w >= 64 {
     v
   } else {
-    (v << (64 - w)) >> (64 - w)
+    v << (64 - w) >> (64 - w)
   }
 }
 
 ///|
-pub fn Expr::eval(self : Expr, env : Array[Int64], w : Int) -> Int64 {
+pub fn Expr::eval(self : Expr, env : Array[Int64], w : Int32) -> Int64 {
   match self {
     Leaf(i) => mask(env[i], w)
     Const(c) => mask(c, w)
@@ -83,8 +89,22 @@ pub fn Expr::eval(self : Expr, env : Array[Int64], w : Int) -> Int64 {
         "or" => x | y
         "xor" => x ^ y
         "shl" => if y.to_int() >= w || y < 0L { 0L } else { x << y.to_int() }
-        "lshr" => if y.to_int() >= w || y < 0L { 0L } else { (x.reinterpret_as_uint64() >> y.to_int()).reinterpret_as_int64() }
-        _ => if y.to_int() >= w || y < 0L { if sext(x, w) < 0L { -1L } else { 0L } } else { sext(x, w) >> y.to_int() }
+        "lshr" =>
+          if y.to_int() >= w || y < 0L {
+            0L
+          } else {
+            (x.reinterpret_as_uint64() >> y.to_int()).reinterpret_as_int64()
+          }
+        _ =>
+          if y.to_int() >= w || y < 0L {
+            if sext(x, w) < 0L {
+              -1L
+            } else {
+              0L
+            }
+          } else {
+            sext(x, w) >> y.to_int()
+          }
       }
       mask(r, w)
     }
@@ -93,23 +113,25 @@ pub fn Expr::eval(self : Expr, env : Array[Int64], w : Int) -> Int64 {
 
 ///|
 struct Inst {
-  line : Int
+  line : Int32
   name : String
   op : String
-  width : Int
+  width : Int32
   a : String
   b : String
-  block : Int
+  block : Int32
 }
 
 ///|
-let int_ops : Array[String] = ["add", "sub", "mul", "and", "or", "xor", "shl", "lshr", "ashr"]
+let int_ops : Array[String] = [
+  "add", "sub", "mul", "and", "or", "xor", "shl", "lshr", "ashr",
+]
 
 ///|
 let flag_words : Array[String] = ["nuw", "nsw", "exact", "disjoint"]
 
 ///|
-fn parse_binop(line : String, idx : Int, block : Int) -> Inst? {
+fn parse_binop(line : String, idx : Int32, block : Int32) -> Inst? {
   let t = line.trim(chars=" \t").to_string()
   if !t.has_prefix("%") {
     return None
@@ -120,7 +142,11 @@ fn parse_binop(line : String, idx : Int, block : Int) -> Inst? {
   }
   let name = t.view(end_offset=eq).to_string()
   let rest = t.view(start_offset=eq + 3).to_string()
-  let words = rest.split(" ").map(x => x.to_string()).filter(x => x != "").collect()
+  let words = rest
+    .split(" ")
+    .map(x => x.to_string())
+    .filter(x => x != "")
+    .collect()
   if words.length() < 4 || !int_ops.contains(words[0]) {
     return None
   }
@@ -147,7 +173,15 @@ fn parse_binop(line : String, idx : Int, block : Int) -> Inst? {
   if k + 3 != words.length() {
     return None // metadata or vector forms
   }
-  Some({ line: idx, name, op: words[0], width, a: a.view(end_offset=a.length() - 1).to_string(), b, block })
+  Some({
+    line: idx,
+    name,
+    op: words[0],
+    width,
+    a: a.view(end_offset=a.length() - 1).to_string(),
+    b,
+    block,
+  })
 }
 
 ///|
@@ -157,7 +191,7 @@ fn is_int_literal(s : String) -> Bool {
   }
   for i in 0..<s.length() {
     let c = s.at(i).to_int()
-    if !(c >= '0' && c <= '9' || i == 0 && c == '-') {
+    if !((c >= '0' && c <= '9') || (i == 0 && c == '-')) {
       return false
     }
   }
@@ -176,20 +210,24 @@ fn parse_i64(s : String) -> Int64 {
       v = v * 10L + (c - '0').to_int64()
     }
   }
-  if neg { -v } else { v }
+  if neg {
+    -v
+  } else {
+    v
+  }
 }
 
 ///|
 pub struct Stats {
-  mut roots : Int
-  mut candidates : Int
-  mut z3_calls : Int
-  mut rewrites : Int
+  mut roots : Int32
+  mut candidates : Int32
+  mut z3_calls : Int32
+  mut rewrites : Int32
   log : Array[String]
 }
 
 ///|
-fn count_uses(body : Array[String], name : String) -> Int {
+fn count_uses(body : Array[String], name : String) -> Int32 {
   let mut n = 0
   for l in body {
     let mut i = 0
@@ -198,10 +236,15 @@ fn count_uses(body : Array[String], name : String) -> Int {
         None => break
         Some(p) => {
           let e = i + p + name.length()
-          let next_ok = e >= l.length() || {
-            let c = l.at(e).to_int()
-            !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '.')
-          }
+          let next_ok = e >= l.length() ||
+            ({
+              let c = l.at(e).to_int()
+              !((c >= 'a' && c <= 'z') ||
+              (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') ||
+              c == '_' ||
+              c == '.')
+            })
           if next_ok {
             n += 1
           }
@@ -214,7 +257,12 @@ fn count_uses(body : Array[String], name : String) -> Int {
 }
 
 ///|
-fn candidates(leaves : Int, consts : Array[Int64], w : Int, max_cost : Int) -> Array[Expr] {
+fn candidates(
+  leaves : Int32,
+  consts : Array[Int64],
+  w : Int32,
+  max_cost : Int32,
+) -> Array[Expr] {
   let atoms : Array[Expr] = []
   for i in 0..<leaves {
     atoms.push(Leaf(i))
@@ -258,7 +306,7 @@ fn candidates(leaves : Int, consts : Array[Int64], w : Int, max_cost : Int) -> A
 }
 
 ///|
-let rng_state : Ref[UInt64] = { val: 0x9E3779B97F4A7C15UL }
+let rng_state : Ref[UInt64] = { val: 0x9E3779B97F4A7C15UL, }
 
 ///|
 fn rnd() -> Int64 {
@@ -271,12 +319,18 @@ fn rnd() -> Int64 {
 }
 
 ///|
-fn random_equiv(a : Expr, b : Expr, leaves : Int, w : Int) -> Bool {
+fn random_equiv(a : Expr, b : Expr, leaves : Int32, w : Int32) -> Bool {
   let specials = [0L, 1L, -1L, 2L, 0x80L, 0x8000_0000L, 0x7FFF_FFFFL]
   for t in 0..<24 {
     let env = []
     for i in 0..<leaves {
-      env.push(if t < specials.length() { specials[(t + i) % specials.length()] } else { rnd() })
+      env.push(
+        if t < specials.length() {
+          specials[(t + i) % specials.length()]
+        } else {
+          rnd()
+        },
+      )
     }
     if a.eval(env, w) != b.eval(env, w) {
       return false
@@ -286,7 +340,12 @@ fn random_equiv(a : Expr, b : Expr, leaves : Int, w : Int) -> Bool {
 }
 
 ///|
-fn render_candidate(e : Expr, leaf_names : Array[String], w : Int, name : String) -> String {
+fn render_candidate(
+  e : Expr,
+  leaf_names : Array[String],
+  w : Int32,
+  name : String,
+) -> String {
   let lines : Array[String] = []
   let mut k = 0
   fn go(x : Expr, dst : String) -> String {
@@ -319,8 +378,10 @@ fn render_candidate(e : Expr, leaf_names : Array[String], w : Int, name : String
 
 ///|
 /// Fixed probe inputs for observational-equivalence pruning.
-fn probes(leaves : Int) -> Array[Array[Int64]] {
-  let specials = [0L, 1L, -1L, 2L, 0x80L, 0x8000_0000L, 0x7FFF_FFFFL, 3L, 0x5555L]
+fn probes(leaves : Int32) -> Array[Array[Int64]] {
+  let specials = [
+    0L, 1L, -1L, 2L, 0x80L, 0x8000_0000L, 0x7FFF_FFFFL, 3L, 0x5555L,
+  ]
   let out = []
   for t in 0..<20 {
     let env = []
@@ -329,7 +390,8 @@ fn probes(leaves : Int) -> Array[Array[Int64]] {
         if t < specials.length() {
           specials[(t + 2 * i) % specials.length()]
         } else {
-          (0x9E3779B97F4A7C15L * (t * 7 + i + 1).to_int64()) ^ (t.to_int64() << 17)
+          (0x9E3779B97F4A7C15L * (t * 7 + i + 1).to_int64()) ^
+          (t.to_int64() << 17)
         },
       )
     }
@@ -339,7 +401,7 @@ fn probes(leaves : Int) -> Array[Array[Int64]] {
 }
 
 ///|
-fn signature(e : Expr, ps : Array[Array[Int64]], w : Int) -> Int64 {
+fn signature(e : Expr, ps : Array[Array[Int64]], w : Int32) -> Int64 {
   // 64-bit fingerprint of the outputs on the probes (FNV-style mixing);
   // a collision only costs a wasted z3 call, never a wrong rewrite.
   let mut h = 0xcbf29ce484222325L
@@ -358,10 +420,10 @@ fn signature(e : Expr, ps : Array[Array[Int64]], w : Int) -> Int64 {
 /// `target`, cheapest first.
 fn synthesize(
   target : Expr,
-  leaves : Int,
+  leaves : Int32,
   consts : Array[Int64],
-  w : Int,
-  max_cost : Int,
+  w : Int32,
+  max_cost : Int32,
 ) -> Array[Expr] {
   let ps = probes(leaves)
   let want = signature(target, ps, w)
@@ -472,9 +534,13 @@ fn synthesize(
 
 ///|
 /// Run the superoptimizer over textual LLVM IR. Returns the rewritten text.
-pub fn run(ir : String, max_roots~ : Int = 2000, cross_block~ : Bool = true) -> (String, Stats) {
+pub fn run(
+  ir : String,
+  max_roots~ : Int32 = 2000,
+  cross_block~ : Bool = true,
+) -> (String, Stats) {
   let lines = ir.split("\n").map(x => x.to_string()).collect()
-  let stats = { roots: 0, candidates: 0, z3_calls: 0, rewrites: 0, log: [] }
+  let stats = { roots: 0, candidates: 0, z3_calls: 0, rewrites: 0, log: [], }
   let mut i = 0
   while i < lines.length() {
     if !lines[i].has_prefix("define ") {
@@ -491,7 +557,10 @@ pub fn run(ir : String, max_roots~ : Int = 2000, cross_block~ : Bool = true) -> 
     let mut block = 0
     let insts = []
     for k, l in body {
-      if l.length() > 0 && !l.has_prefix(" ") && !l.has_prefix(";") && l.contains(":") {
+      if l.length() > 0 &&
+        !l.has_prefix(" ") &&
+        !l.has_prefix(";") &&
+        l.contains(":") {
         block += 1
       }
       match parse_binop(l, i + 1 + k, block) {
@@ -502,7 +571,7 @@ pub fn run(ir : String, max_roots~ : Int = 2000, cross_block~ : Bool = true) -> 
         None => ()
       }
     }
-    let uses : Map[String, Int] = {}
+    let uses : Map[String, Int32] = {}
     for ins in insts {
       uses[ins.name] = count_uses(body, ins.name) - 1
     }
@@ -512,7 +581,7 @@ pub fn run(ir : String, max_roots~ : Int = 2000, cross_block~ : Bool = true) -> 
       }
       let leaf_names : Array[String] = []
       let consts : Array[Int64] = []
-      fn build(s : String, depth : Int, blk : Int) -> Expr {
+      fn build(s : String, depth : Int32, blk : Int32) -> Expr {
         if is_int_literal(s) {
           let c = parse_i64(s)
           if !consts.contains(c) {
@@ -524,9 +593,18 @@ pub fn run(ir : String, max_roots~ : Int = 2000, cross_block~ : Bool = true) -> 
           Some(d) =>
             // cross-block: a single-use def dominates its only use, and its
             // operands dominate it, so the rewrite at the root is valid
-            if depth < 4 && (d.block == blk || cross_block) && uses.get(s).unwrap_or(2) == 1 &&
-              (d.op != "shl" && d.op != "lshr" && d.op != "ashr" || is_int_literal(d.b)) {
-              return Bin(d.op, build(d.a, depth + 1, blk), build(d.b, depth + 1, blk))
+            if depth < 4 &&
+              (d.block == blk || cross_block) &&
+              uses.get(s).unwrap_or(2) == 1 &&
+              (
+                (d.op != "shl" && d.op != "lshr" && d.op != "ashr") ||
+                is_int_literal(d.b)
+              ) {
+              return Bin(
+                d.op,
+                build(d.a, depth + 1, blk),
+                build(d.b, depth + 1, blk),
+              )
             }
           None => ()
         }
@@ -539,7 +617,11 @@ pub fn run(ir : String, max_roots~ : Int = 2000, cross_block~ : Bool = true) -> 
         }
       }
 
-      let e = Bin(root.op, build(root.a, 1, root.block), build(root.b, 1, root.block))
+      let e = Bin(
+        root.op,
+        build(root.a, 1, root.block),
+        build(root.b, 1, root.block),
+      )
       let cost = e.cost()
       if cost < 2 || leaf_names.length() > 4 {
         continue
@@ -559,9 +641,16 @@ pub fn run(ir : String, max_roots~ : Int = 2000, cross_block~ : Bool = true) -> 
         }
         stats.z3_calls += 1
         if z3_equiv(se, cand.to_sexpr(), root.width) == 1 {
-          lines[root.line] = render_candidate(cand, leaf_names, root.width, root.name)
+          lines[root.line] = render_candidate(
+            cand,
+            leaf_names,
+            root.width,
+            root.name,
+          )
           stats.rewrites += 1
-          stats.log.push("\{root.name}: \{se} (cost \{cost}) => \{cand.to_sexpr()} (cost \{cand.cost()})")
+          stats.log.push(
+            "\{root.name}: \{se} (cost \{cost}) => \{cand.to_sexpr()} (cost \{cand.cost()})",
+          )
           done = true
         }
       }

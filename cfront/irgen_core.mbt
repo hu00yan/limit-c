@@ -60,7 +60,7 @@ struct IRGen {
   // per function
   mut fb : StringBuilder
   mut allocas : StringBuilder
-  mut tmp : Int
+  mut tmp : Int32
   mut terminated : Bool
   mut cur_fn : Obj?
   mut sret : String
@@ -73,16 +73,16 @@ struct IRGen {
   mut gsoa : Map[String, GSoa] // restricted-mode SoA arrays
   mut any_restricted : Bool
   // debug line info
-  mut cur_line : Int
-  mut cur_col : Int
-  mut cur_sp : Int
-  mut cur_fn_file : Int
+  mut cur_line : Int32
+  mut cur_col : Int32
+  mut cur_sp : Int32
+  mut cur_fn_file : Int32
   md : StringBuilder
-  mut md_next : Int
-  loc_cache : Map[String, Int]
-  dfiles : Map[String, Int]
+  mut md_next : Int32
+  loc_cache : Map[String, Int32]
+  dfiles : Map[String, Int32]
   ub_globals : StringBuilder
-  mut ub_next : Int
+  mut ub_next : Int32
   ub_types : Map[String, String]
 }
 
@@ -154,7 +154,7 @@ fn IRGen::emit(self : IRGen, s : String) -> Unit {
 }
 
 ///|
-fn IRGen::new_md(self : IRGen, body : String) -> Int {
+fn IRGen::new_md(self : IRGen, body : String) -> Int32 {
   let id = self.md_next
   self.md_next += 1
   self.md.write_string("!\{id} = \{body}\n")
@@ -162,7 +162,7 @@ fn IRGen::new_md(self : IRGen, body : String) -> Int {
 }
 
 ///|
-fn IRGen::dbg_file(self : IRGen, name : String) -> Int {
+fn IRGen::dbg_file(self : IRGen, name : String) -> Int32 {
   match self.dfiles.get(name) {
     Some(i) => i
     None => {
@@ -176,12 +176,14 @@ fn IRGen::dbg_file(self : IRGen, name : String) -> Int {
 }
 
 ///|
-fn IRGen::dbg_loc(self : IRGen) -> Int {
+fn IRGen::dbg_loc(self : IRGen) -> Int32 {
   let key = "\{self.cur_sp}:\{self.cur_line}"
   match self.loc_cache.get(key) {
     Some(i) => i
     None => {
-      let i = self.new_md("!DILocation(line: \{self.cur_line}, column: 1, scope: !\{self.cur_sp})")
+      let i = self.new_md(
+        "!DILocation(line: \{self.cur_line}, column: 1, scope: !\{self.cur_sp})",
+      )
       self.loc_cache[key] = i
       i
     }
@@ -227,7 +229,7 @@ fn quote_name(s : String) -> String {
   let mut ok = s.length() > 0
   for i in 0..<s.length() {
     let c = s.at(i).to_int()
-    if !(is_ident2(c) && c < 128 || c == '.' || c == '-') {
+    if !((is_ident2(c) && c < 128) || c == '.' || c == '-') {
       ok = false
     }
   }
@@ -244,7 +246,7 @@ fn quote_name(s : String) -> String {
       if c == '"' || c == '\\' || c < 32 || c >= 127 {
         sb.write_string("\\" + hex2(c))
       } else {
-        sb.write_char(Int::unsafe_to_char(c))
+        sb.write_char(Int32::unsafe_to_char(c))
       }
     }
     sb.write_char('"')
@@ -253,7 +255,7 @@ fn quote_name(s : String) -> String {
 }
 
 ///|
-fn hex2(c : Int) -> String {
+fn hex2(c : Int32) -> String {
   let d = "0123456789ABCDEF"
   d.view(start_offset=(c >> 4) & 15, end_offset=((c >> 4) & 15) + 1).to_string() +
   d.view(start_offset=c & 15, end_offset=(c & 15) + 1).to_string()
@@ -321,23 +323,39 @@ fn IRGen::intrinsic(self : IRGen, name : String, decl : String) -> Unit {
 }
 
 ///|
-fn IRGen::memcpy(self : IRGen, dst : String, src : String, size : Int, align : Int) -> Unit {
-  self.intrinsic("llvm.memcpy.p0.p0.i64", "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)")
+fn IRGen::memcpy(
+  self : IRGen,
+  dst : String,
+  src : String,
+  size : Int32,
+  align : Int32,
+) -> Unit {
+  self.intrinsic(
+    "llvm.memcpy.p0.p0.i64", "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
+  )
   ignore(align)
-  self.emit("call void @llvm.memcpy.p0.p0.i64(ptr \{dst}, ptr \{src}, i64 \{size}, i1 false)")
+  self.emit(
+    "call void @llvm.memcpy.p0.p0.i64(ptr \{dst}, ptr \{src}, i64 \{size}, i1 false)",
+  )
 }
 
 ///|
 fn IRGen::memset0(self : IRGen, dst : String, size : String) -> Unit {
-  self.intrinsic("llvm.memset.p0.i64", "declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)")
-  self.emit("call void @llvm.memset.p0.i64(ptr \{dst}, i8 0, i64 \{size}, i1 false)")
+  self.intrinsic(
+    "llvm.memset.p0.i64", "declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)",
+  )
+  self.emit(
+    "call void @llvm.memset.p0.i64(ptr \{dst}, i8 0, i64 \{size}, i1 false)",
+  )
 }
 
 ///|
 fn IRGen::alloca_tmp(self : IRGen, ty : CType) -> String {
   let n = self.fresh()
   let sz = ty.size.max(16)
-  self.allocas.write_string("  \{n} = alloca [\{sz} x i8], align \{ty.align.max(8)}\n")
+  self.allocas.write_string(
+    "  \{n} = alloca [\{sz} x i8], align \{ty.align.max(8)}\n",
+  )
   n
 }
 
@@ -354,7 +372,11 @@ enum ArgClass {
 }
 
 ///|
-fn flatten_fields(ty : CType, base : Int, out : Array[(Int, CType)]) -> Bool {
+fn flatten_fields(
+  ty : CType,
+  base : Int32,
+  out : Array[(Int32, CType)],
+) -> Bool {
   // returns false if an unaligned field is found
   match ty.kind {
     TStruct | TUnion => {
@@ -530,7 +552,7 @@ fn lower_sig(fty : CType, arg_types : Array[CType]) -> Lowered {
     }
     params.push((t, c))
   }
-  { ret_ty, ret_class: rc, sret, params }
+  { ret_ty, ret_class: rc, sret, params, }
 }
 
 ///|
@@ -545,13 +567,18 @@ fn IRGen::fn_decl_sig(self : IRGen, o : Obj) -> String {
   let lw = lower_sig(fty, fty.params)
   let ps = []
   if lw.sret {
-    ps.push("ptr sret([\{fty.ret().size} x i8]) align \{fty.ret().align.max(8)}")
+    ps.push(
+      "ptr sret([\{fty.ret().size} x i8]) align \{fty.ret().align.max(8)}",
+    )
   }
   for p in lw.params {
     let (t, c) = p
     match c {
       ADirect => ps.push(t.llty() + ext_attr(t))
-      ACoerce(parts) => for x in parts { ps.push(x) }
+      ACoerce(parts) =>
+        for x in parts {
+          ps.push(x)
+        }
       AMemory => ps.push("ptr byval([\{t.size} x i8]) align \{t.align.max(8)}")
       AIgnore => ()
     }
@@ -567,13 +594,13 @@ fn IRGen::fn_decl_sig(self : IRGen, o : Obj) -> String {
 // Globals
 
 ///|
-fn escape_bytes(b : Bytes, start : Int, end : Int) -> String {
+fn escape_bytes(b : Bytes, start : Int32, end : Int32) -> String {
   let sb = StringBuilder()
   sb.write_string("c\"")
   for i in start..<end {
     let c = b[i].to_int()
     if c >= 32 && c < 127 && c != '"' && c != '\\' {
-      sb.write_char(Int::unsafe_to_char(c))
+      sb.write_char(Int32::unsafe_to_char(c))
     } else {
       sb.write_char('\\')
       sb.write_string(hex2(c))
@@ -604,7 +631,10 @@ fn IRGen::global_init(self : IRGen, o : Obj) -> (String, String) {
     if all_zero(o.init_data) {
       return ("[\{size} x i8]", "zeroinitializer")
     }
-    return ("[\{size} x i8]", escape_bytes(o.init_data, 0, o.init_data.length()))
+    return (
+      "[\{size} x i8]",
+      escape_bytes(o.init_data, 0, o.init_data.length()),
+    )
   }
   let rels = o.rels.copy()
   rels.sort_by((a, b) => a.offset - b.offset)
@@ -614,10 +644,14 @@ fn IRGen::global_init(self : IRGen, o : Obj) -> (String, String) {
   for r in rels {
     if r.offset > pos {
       tys.push("[\{r.offset - pos} x i8]")
-      vals.push("[\{r.offset - pos} x i8] " + escape_bytes(o.init_data, pos, r.offset))
+      vals.push(
+        "[\{r.offset - pos} x i8] " + escape_bytes(o.init_data, pos, r.offset),
+      )
     }
     let target = if r.label.has_prefix("\u{1}BA") {
-      let (fname, node) = label_vals[(try! @string.parse_int(r.label.view(start_offset=3)))]
+      let (fname, node) = label_vals[try! @string.parse_int(
+          r.label.view(start_offset=3),
+        )]
       "blockaddress(@\{quote_name(fname)}, %\{node.unique_label})"
     } else {
       match self.by_llname.get(r.label) {
@@ -644,7 +678,9 @@ fn IRGen::global_init(self : IRGen, o : Obj) -> (String, String) {
 fn IRGen::emit_global(self : IRGen, o : Obj) -> Unit {
   let name = "@" + quote_name(o.llname)
   if o.alias_of != "" {
-    self.out.write_string("\{name} = alias i8, ptr @\{quote_name(o.alias_of)}\n")
+    self.out.write_string(
+      "\{name} = alias i8, ptr @\{quote_name(o.alias_of)}\n",
+    )
     return
   }
   let tls = if o.is_tls { "thread_local " } else { "" }
@@ -659,8 +695,12 @@ fn IRGen::emit_global(self : IRGen, o : Obj) -> Unit {
     "internal "
   } else if o.is_weak {
     "weak "
-  } else if o.is_tentative && !o.has_init && self.opts.common_symbols && !o.is_tls &&
-    o.section == "" && !self.const_set.contains(o.llname) {
+  } else if o.is_tentative &&
+    !o.has_init &&
+    self.opts.common_symbols &&
+    !o.is_tls &&
+    o.section == "" &&
+    !self.const_set.contains(o.llname) {
     "common "
   } else {
     ""
@@ -674,5 +714,7 @@ fn IRGen::emit_global(self : IRGen, o : Obj) -> Unit {
     "global"
   }
   let sec = if o.section != "" { ", section \"\{o.section}\"" } else { "" }
-  self.out.write_string("\{name} = \{linkage}\{tls}\{kind} \{ty} \{init}\{sec}, align \{align}\n")
+  self.out.write_string(
+    "\{name} = \{linkage}\{tls}\{kind} \{ty} \{init}\{sec}, align \{align}\n",
+  )
 }

@@ -353,10 +353,10 @@ test "For Statement Parse Test" {
 
   // Setup variables
   let _ = ctx
-  ..add_var("i", CType::int())
-  ..add_var("sum", CType::int())
-  ..add_var("done", CType::int())
-  ..add_var("n", CType::int())
+    ..add_var("i", CType::int())
+    ..add_var("sum", CType::int())
+    ..add_var("done", CType::int())
+    ..add_var("n", CType::int())
 
   // Parse `for (i = 0; i < 10; i++) sum = sum + i;`
   let (for_stmt, rest) = ctx.parse_for_statement(ctx.tokens)
@@ -507,20 +507,26 @@ test "For Statement Parse Error Test" {
   let code_err1 = "for i = 0; i < 10; i++) {}"
   let ctx_err1 = Context::new(code=code_err1)
   ctx_err1.add_var("i", CType::int())
-  let r = try Ok(ctx_err1.parse_for_statement(ctx_err1.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err1.parse_for_statement(ctx_err1.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: missing ')' after for clauses
   let code_err2 = "for (i = 0; i < 10; i++ {}"
   let ctx_err2 = Context::new(code=code_err2)
   ctx_err2.add_var("i", CType::int())
-  let r = try Ok(ctx_err2.parse_for_statement(ctx_err2.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err2.parse_for_statement(ctx_err2.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: invalid expression in condition
   let code_err3 = "for (i = 0; ?; i++) {}"
   let ctx_err3 = Context::new(code=code_err3)
   ctx_err3.add_var("i", CType::int())
-  let r = try Ok(ctx_err3.parse_for_statement(ctx_err3.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err3.parse_for_statement(ctx_err3.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 }

@@ -15,7 +15,9 @@ test "rewrites a non-canonical integer DAG" {
     #|}
   let (out, st) = run(ir)
   assert_true(st.rewrites >= 1)
-  assert_true(out.contains("%z = add i32 0, 0") || out.contains("= add i32 %a, 0"))
+  assert_true(
+    out.contains("%z = add i32 0, 0") || out.contains("= add i32 %a, 0"),
+  )
 }
 
 ///|

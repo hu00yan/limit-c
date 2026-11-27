@@ -574,11 +574,11 @@ test "PrimExpr Parse Test" {
 
   // Error Check
   let rest = next_check_point(rest)
-  let r = try Ok(ctx.parse_prim_expr(rest)) catch { e => Err(e) }
+  let r = Ok(ctx.parse_prim_expr(rest)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // let rest = next_check_point(rest)
-  let r = try Ok(ctx.parse_prim_expr(rest)) catch { e => Err(e) }
+  let r = Ok(ctx.parse_prim_expr(rest)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -599,20 +599,20 @@ test "PrimExpr Error Test" {
   // Error test: undefined variable
   let code_err1 = "undefined_var"
   let ctx_err1 = Context::new(code=code_err1)
-  let r = try Ok(ctx_err1.parse_prim_expr(ctx_err1.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err1.parse_prim_expr(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: typedef used as variable
   let code_err2 = "Integer"
   let ctx_err2 = Context::new(code=code_err2)
   ctx_err2.add_typedef("Integer", CType::int())
-  let r = try Ok(ctx_err2.parse_prim_expr(ctx_err2.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err2.parse_prim_expr(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: invalid token
   let code_err3 = "?"
   let ctx_err3 = Context::new(code=code_err3)
-  let r = try Ok(ctx_err3.parse_prim_expr(ctx_err3.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err3.parse_prim_expr(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -765,7 +765,7 @@ test "PrimExpr Parenthesized Expression Test" {
 
   // Error test: missing closing parenthesis
   let rest = next_check_point(rest)
-  let r = try Ok(ctx.parse_prim_expr(rest)) catch { e => Err(e) }
+  let r = Ok(ctx.parse_prim_expr(rest)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -836,34 +836,34 @@ test "PrimExpr Constant Eval Test" {
   let rest = next_check_point(rest)
   let (prim_expr, rest) = ctx.parse_prim_expr(rest)
   assert_true(prim_expr.is_constant())
-  let r = try Ok(prim_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(prim_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: float literal cannot be evaluated as int
   let rest = next_check_point(rest)
   let (prim_expr, rest) = ctx.parse_prim_expr(rest)
   assert_true(prim_expr.is_constant())
-  let r = try Ok(prim_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(prim_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: char literal cannot be evaluated as int
   let rest = next_check_point(rest)
   let (prim_expr, rest) = ctx.parse_prim_expr(rest)
   assert_true(prim_expr.is_constant())
-  let r = try Ok(prim_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(prim_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: string literal cannot be evaluated as int
   let rest = next_check_point(rest)
   let (prim_expr, rest) = ctx.parse_prim_expr(rest)
   assert_true(prim_expr.is_constant())
-  let r = try Ok(prim_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(prim_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: variable identifier is not constant
   let rest = next_check_point(rest)
   let (prim_expr, _rest) = ctx.parse_prim_expr(rest)
   assert_false(prim_expr.is_constant())
-  let r = try Ok(prim_expr.eval_as_int()) catch { e => Err(e) }
+  let r = Ok(prim_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

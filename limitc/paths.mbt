@@ -27,7 +27,7 @@ fn dirname(p : String) -> String {
 }
 
 ///|
-let root_cache : Ref[String?] = { val: None }
+let root_cache : Ref[String?] = { val: None, }
 
 ///|
 fn has_headers(dir : String) -> Bool {

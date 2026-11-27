@@ -17,25 +17,29 @@ let last_call_static_bonus = 15000
 ///|
 struct FnInfo {
   name : String
-  first : Int // index of first body line
-  last : Int // index of closing "}"
+  first : Int32 // index of first body line
+  last : Int32 // index of closing "}"
   internal : Bool
   noinline : Bool
-  mut n_bbs : Int
-  mut n_insts : Int
-  mut n_loops : Int
-  mut n_edges : Int
-  mut n_switches : Int
-  mut n_cond : Int
+  mut n_bbs : Int32
+  mut n_insts : Int32
+  mut n_loops : Int32
+  mut n_edges : Int32
+  mut n_switches : Int32
+  mut n_cond : Int32
 }
 
 ///|
-fn ident_end(s : String, start : Int) -> Int {
+fn ident_end(s : String, start : Int32) -> Int32 {
   let mut i = start
   while i < s.length() {
     let c = s.at(i).to_int()
-    if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' ||
-      c == '.' || c == '$' {
+    if (c >= 'a' && c <= 'z') ||
+      (c >= 'A' && c <= 'Z') ||
+      (c >= '0' && c <= '9') ||
+      c == '_' ||
+      c == '.' ||
+      c == '$' {
       i += 1
     } else {
       break
@@ -132,7 +136,7 @@ fn parse_fns(lines : Array[String]) -> Array[FnInfo] {
 
 ///|
 struct Site {
-  line : Int
+  line : Int32
   callee : String
   args : Array[String]
 }
@@ -146,15 +150,15 @@ fn split_args(inner : String) -> Array[String] {
     let c = inner.at(i).to_int()
     if c == '(' || c == '{' || c == '[' || c == '<' {
       depth += 1
-      buf.write_char(Int::unsafe_to_char(c))
+      buf.write_char(Int32::unsafe_to_char(c))
     } else if c == ')' || c == '}' || c == ']' || c == '>' {
       depth -= 1
-      buf.write_char(Int::unsafe_to_char(c))
+      buf.write_char(Int32::unsafe_to_char(c))
     } else if c == ',' && depth == 0 {
       parts.push(buf.to_string().trim(chars=" ").to_string())
       buf.reset()
     } else {
-      buf.write_char(Int::unsafe_to_char(c))
+      buf.write_char(Int32::unsafe_to_char(c))
     }
   }
   let last = buf.to_string().trim(chars=" ").to_string()
@@ -165,10 +169,16 @@ fn split_args(inner : String) -> Array[String] {
 }
 
 ///|
-fn call_site(line : String, idx : Int) -> Site? {
+fn call_site(line : String, idx : Int32) -> Site? {
   let t = line.trim(chars=" \t").to_string()
-  if !(t.contains("call ") && (t.has_prefix("call ") || t.has_prefix("tail call ") ||
-    t.has_prefix("notail call ") || t.contains(" = call ") || t.contains(" = tail call "))) {
+  if !(t.contains("call ") &&
+    (
+      t.has_prefix("call ") ||
+      t.has_prefix("tail call ") ||
+      t.has_prefix("notail call ") ||
+      t.contains(" = call ") ||
+      t.contains(" = tail call ")
+    )) {
     return None
   }
   if t.contains("musttail") || t.contains(" asm ") {
@@ -198,12 +208,23 @@ fn call_site(line : String, idx : Int) -> Site? {
     }
   }
   let inner = t.view(start_offset=e + 1, end_offset=close).to_string()
-  Some({ line: idx, callee, args: if inner == "" { [] } else { split_args(inner) } })
+  Some({
+    line: idx,
+    callee,
+    args: if inner == "" {
+      []
+    } else {
+      split_args(inner)
+    },
+  })
 }
 
 ///|
 fn is_const_arg(a : String) -> Bool {
-  if a.contains("null") || a.contains("undef") || a.contains("poison") || a.contains("zeroinitializer") {
+  if a.contains("null") ||
+    a.contains("undef") ||
+    a.contains("poison") ||
+    a.contains("zeroinitializer") {
     return true
   }
   if a.contains("%") || a.contains("@") {
@@ -216,42 +237,52 @@ fn is_const_arg(a : String) -> Bool {
 pub struct Decision {
   caller : String
   callee : String
-  decision : Int
-  cost_estimate : Int
+  decision : Int32
+  cost_estimate : Int32
 }
 
 ///|
 pub fn features(
-  caller_bbs : Int,
-  caller_cond : Int,
+  caller_bbs : Int32,
+  caller_cond : Int32,
   callee : FnInfo?,
-  nargs : Int,
-  const_args : Int,
-  users : Int,
+  nargs : Int32,
+  const_args : Int32,
+  users : Int32,
   is_last : Bool,
 ) -> Map[String, Double] {
-  let (cost, bbs, insts, loops, multi, cond, sw, internal, edges) = match callee {
+  let (cost, bbs, insts, loops, multi, cond, sw, internal, edges) = match
+    callee {
     None => (400, 8, 40, 0, 1, 4, 0, false, 0)
-    Some(c) => (
-      c.n_insts.max(1),
-      c.n_bbs,
-      c.n_insts,
-      c.n_loops,
-      if c.n_bbs > 1 { 1 } else { 0 },
-      c.n_cond,
-      c.n_switches,
-      c.internal,
-      c.n_edges,
-    )
+    Some(c) =>
+      (
+        c.n_insts.max(1),
+        c.n_bbs,
+        c.n_insts,
+        c.n_loops,
+        if c.n_bbs > 1 {
+          1
+        } else {
+          0
+        },
+        c.n_cond,
+        c.n_switches,
+        c.internal,
+        c.n_edges,
+      )
   }
   let callsite_cost = call_penalty + nargs
   let last_bonus = if is_last && internal { last_call_static_bonus } else { 0 }
-  let mut default = if cost + callsite_cost - last_bonus / 1000 <= oz_threshold { 1 } else { 0 }
+  let mut default = if cost + callsite_cost - last_bonus / 1000 <= oz_threshold {
+    1
+  } else {
+    0
+  }
   if last_bonus > 0 && users <= 1 {
     default = 1
   }
   let f : Map[String, Double] = {}
-  let set = fn(k : String, v : Int) { f[k] = v.to_double() }
+  let set = fn(k : String, v : Int32) { f[k] = v.to_double() }
   set("call_argument_setup", 2 * nargs)
   set("call_penalty", call_penalty)
   set("callee_basic_block_count", bbs)
@@ -276,8 +307,11 @@ pub fn features(
 }
 
 ///|
-pub fn Model::decide(self : Model, feats : Map[String, Double]) -> Int raise TFLiteError {
-  let feed : Map[Int, Double] = {}
+pub fn Model::decide(
+  self : Model,
+  feats : Map[String, Double],
+) -> Int32 raise TFLiteError {
+  let feed : Map[Int32, Double] = {}
   for k, v in feats {
     match self.input_index(k) {
       Some(i) => feed[i] = v
@@ -294,7 +328,11 @@ fn annotate(line : String, attr : String) -> String {
     line
   } else {
     match line.find(", !") {
-      Some(p) => line.view(end_offset=p).to_string() + " " + attr + line.view(start_offset=p).to_string()
+      Some(p) =>
+        line.view(end_offset=p).to_string() +
+        " " +
+        attr +
+        line.view(start_offset=p).to_string()
       None => line + " " + attr
     }
   }
@@ -302,7 +340,10 @@ fn annotate(line : String, attr : String) -> String {
 
 ///|
 /// Annotate every direct call to a defined function with the policy decision.
-pub fn apply(ir : String, model : Model) -> (String, Array[Decision]) raise TFLiteError {
+pub fn apply(
+  ir : String,
+  model : Model,
+) -> (String, Array[Decision]) raise TFLiteError {
   let lines = ir.split("\n").map(x => x.to_string()).collect()
   let fns = parse_fns(lines)
   let by_name : Map[String, FnInfo] = {}
@@ -310,7 +351,7 @@ pub fn apply(ir : String, model : Model) -> (String, Array[Decision]) raise TFLi
     by_name[f.name] = f
   }
   let sites_of : Map[String, Array[Site]] = {}
-  let users : Map[String, Int] = {}
+  let users : Map[String, Int32] = {}
   for f in fns {
     let ss = []
     for k in f.first..<f.last {
@@ -331,7 +372,7 @@ pub fn apply(ir : String, model : Model) -> (String, Array[Decision]) raise TFLi
   // much any one caller may grow (the model's "yes" is then left to LLVM).
   let scc = scc_ids(fns, sites_of)
   // 1. model decision for every site
-  let dec : Map[Int, Int] = {} // line -> decision
+  let dec : Map[Int32, Int32] = {} // line -> decision
   let out = []
   for f in fns {
     for s in sites_of[f.name] {
@@ -346,7 +387,15 @@ pub fn apply(ir : String, model : Model) -> (String, Array[Decision]) raise TFLi
       let u = users.get(s.callee).unwrap_or(1)
       let is_last = callee.map(c => c.internal).unwrap_or(false) && u <= 1
       let nconst = s.args.filter(a => is_const_arg(a)).length()
-      let feats = features(f.n_bbs, f.n_cond, callee, s.args.length(), nconst, u, is_last)
+      let feats = features(
+        f.n_bbs,
+        f.n_cond,
+        callee,
+        s.args.length(),
+        nconst,
+        u,
+        is_last,
+      )
       let d = model.decide(feats)
       dec[s.line] = d
       out.push({
@@ -359,8 +408,8 @@ pub fn apply(ir : String, model : Model) -> (String, Array[Decision]) raise TFLi
   }
   // 2. force the "yes" sites bottom-up with the size of everything that will
   //    be inlined transitively (alwaysinline sites are copied along).
-  let eff : Map[String, Int] = {}
-  fn effsize(name : String) -> Int {
+  let eff : Map[String, Int32] = {}
+  fn effsize(name : String) -> Int32 {
     match eff.get(name) {
       Some(e) => return e
       None => ()
@@ -373,7 +422,8 @@ pub fn apply(ir : String, model : Model) -> (String, Array[Decision]) raise TFLi
         continue
       }
       let ce = effsize(s.callee)
-      if ce <= max_forced_callee && total + ce <= max_caller_growth.max(f.n_insts * 2) {
+      if ce <= max_forced_callee &&
+        total + ce <= max_caller_growth.max(f.n_insts * 2) {
         lines[s.line] = annotate(lines[s.line], "alwaysinline")
         total += ce
       }
@@ -394,26 +444,29 @@ pub fn apply(ir : String, model : Model) -> (String, Array[Decision]) raise TFLi
 
 ///|
 pub fn load_model(path : String) -> Model raise TFLiteError {
-  let b = try @fs.read_file_to_bytes(path) catch {
+  let b = @fs.read_file_to_bytes(path) catch {
     _ => raise TFLiteError("cannot read \{path}")
   }
   Model::load(b)
 }
 
 ///|
-let max_forced_callee : Int = 400
+let max_forced_callee : Int32 = 400
 
 ///|
-let max_caller_growth : Int = 4000
+let max_caller_growth : Int32 = 4000
 
 ///|
 /// Strongly connected components of the direct-call graph (Tarjan).
-fn scc_ids(fns : Array[FnInfo], sites_of : Map[String, Array[Site]]) -> Map[String, Int] {
-  let index : Map[String, Int] = {}
-  let low : Map[String, Int] = {}
+fn scc_ids(
+  fns : Array[FnInfo],
+  sites_of : Map[String, Array[Site]],
+) -> Map[String, Int32] {
+  let index : Map[String, Int32] = {}
+  let low : Map[String, Int32] = {}
   let on : Map[String, Bool] = {}
   let stack : Array[String] = []
-  let comp : Map[String, Int] = {}
+  let comp : Map[String, Int32] = {}
   let defined : Map[String, Bool] = {}
   for f in fns {
     defined[f.name] = true

@@ -3,6 +3,4 @@ import {
   "Kaida-Amethyst/mbtcc/lexer",
 }
 
-options(
-  "is-main": true,
-)
+pkgtype(kind: "executable")

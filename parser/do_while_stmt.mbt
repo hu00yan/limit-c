@@ -184,9 +184,9 @@ test "Do-While Statement Parse Test" {
     #|do { sum = sum + i; i++; } while (i < n); ;
   let ctx = Context::new(code~, source_file="demo")
   let _ = ctx
-  ..add_var("i", CType::int())
-  ..add_var("sum", CType::int())
-  ..add_var("n", CType::int())
+    ..add_var("i", CType::int())
+    ..add_var("sum", CType::int())
+    ..add_var("n", CType::int())
 
   // Parse `do i++; while (i < 10);`
   let (do_while_stmt, rest) = ctx.parse_do_while_statement(ctx.tokens)
@@ -245,27 +245,35 @@ test "Do-While Statement Parse Error Test" {
   let code_err1 = "do { i++; } if (i < 10);"
   let ctx_err1 = Context::new(code=code_err1)
   ctx_err1.add_var("i", CType::int())
-  let r = try Ok(ctx_err1.parse_do_while_statement(ctx_err1.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err1.parse_do_while_statement(ctx_err1.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: missing ';'
   let code_err2 = "do { i++; } while (i < 10)"
   let ctx_err2 = Context::new(code=code_err2)
   ctx_err2.add_var("i", CType::int())
-  let r = try Ok(ctx_err2.parse_do_while_statement(ctx_err2.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err2.parse_do_while_statement(ctx_err2.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: missing '('
   let code_err3 = "do i++; while i < 10);"
   let ctx_err3 = Context::new(code=code_err3)
   ctx_err3.add_var("i", CType::int())
-  let r = try Ok(ctx_err3.parse_do_while_statement(ctx_err3.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err3.parse_do_while_statement(ctx_err3.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 
   // Error test: missing ')'
   let code_err4 = "do i++; while (i < 10;"
   let ctx_err4 = Context::new(code=code_err4)
   ctx_err4.add_var("i", CType::int())
-  let r = try Ok(ctx_err4.parse_do_while_statement(ctx_err4.tokens)) catch { e => Err(e) }
+  let r = Ok(ctx_err4.parse_do_while_statement(ctx_err4.tokens)) catch {
+    e => Err(e)
+  }
   assert_true(r is Err(_))
 }

@@ -4,15 +4,16 @@
 ///|
 let keywords : Map[String, Bool] = {
   let m = {}
-  for k in [
-    "return", "if", "else", "for", "while", "int", "sizeof", "char", "struct",
-    "union", "short", "long", "void", "typedef", "_Bool", "enum", "static", "goto",
-    "break", "continue", "switch", "case", "default", "extern", "_Alignof", "_Alignas",
-    "do", "signed", "unsigned", "const", "volatile", "auto", "register", "restrict",
-    "_Noreturn", "float", "double", "typeof", "asm", "_Thread_local", "_Atomic",
-    "__attribute__", "inline", "_Static_assert", "_Generic", "__int128", "__extension__",
-    "_Complex", "__label__", "__builtin_offsetof", "__builtin_va_arg", "__builtin_types_compatible_p",
-  ] {
+  for
+    k in [
+      "return", "if", "else", "for", "while", "int", "sizeof", "char", "struct",
+      "union", "short", "long", "void", "typedef", "_Bool", "enum", "static", "goto",
+      "break", "continue", "switch", "case", "default", "extern", "_Alignof", "_Alignas",
+      "do", "signed", "unsigned", "const", "volatile", "auto", "register", "restrict",
+      "_Noreturn", "float", "double", "typeof", "asm", "_Thread_local", "_Atomic",
+      "__attribute__", "inline", "_Static_assert", "_Generic", "__int128", "__extension__",
+      "_Complex", "__label__", "__builtin_offsetof", "__builtin_va_arg", "__builtin_types_compatible_p",
+    ] {
     m[k] = true
   }
   m
@@ -24,10 +25,17 @@ fn parse_int_literal(t : Token) -> Bool {
   let n = s.length()
   let mut i = 0
   let mut base = 10
-  if n > 1 && ch(s, 0) == '0' && (ch(s, 1) == 'x' || ch(s, 1) == 'X') && n > 2 && is_xdigit(ch(s, 2)) {
+  if n > 1 &&
+    ch(s, 0) == '0' &&
+    (ch(s, 1) == 'x' || ch(s, 1) == 'X') &&
+    n > 2 &&
+    is_xdigit(ch(s, 2)) {
     base = 16
     i = 2
-  } else if n > 1 && ch(s, 0) == '0' && (ch(s, 1) == 'b' || ch(s, 1) == 'B') && n > 2 {
+  } else if n > 1 &&
+    ch(s, 0) == '0' &&
+    (ch(s, 1) == 'b' || ch(s, 1) == 'B') &&
+    n > 2 {
     base = 2
     i = 2
   } else if ch(s, 0) == '0' {
@@ -83,20 +91,40 @@ fn parse_int_literal(t : Token) -> Bool {
   ignore(hi)
   let ty = if base == 10 {
     if l > 0 {
-      if u { ty_ulong() } else { ty_long() }
+      if u {
+        ty_ulong()
+      } else {
+        ty_long()
+      }
     } else if u {
-      if v >> 32 != 0UL { ty_ulong() } else { ty_uint() }
+      if v >> 32 != 0UL {
+        ty_ulong()
+      } else {
+        ty_uint()
+      }
     } else if v >> 31 != 0UL {
-      if v >> 63 != 0UL { ty_ulong() } else { ty_long() }
+      if v >> 63 != 0UL {
+        ty_ulong()
+      } else {
+        ty_long()
+      }
     } else {
       ty_int()
     }
   } else if l > 0 {
-    if v >> 63 != 0UL || u { ty_ulong() } else { ty_long() }
+    if v >> 63 != 0UL || u {
+      ty_ulong()
+    } else {
+      ty_long()
+    }
   } else if v >> 63 != 0UL {
     ty_ulong()
   } else if v >> 32 != 0UL {
-    if u { ty_ulong() } else { ty_long() }
+    if u {
+      ty_ulong()
+    } else {
+      ty_long()
+    }
   } else if v >> 31 != 0UL {
     ty_uint()
   } else if u {
@@ -170,7 +198,7 @@ fn parse_hex_float(s : String) -> Double {
       r = r * 2.0
     }
   } else {
-    for _ in 0..<(-exp) {
+    for _ in 0..<-exp {
       r = r / 2.0
     }
   }
@@ -228,7 +256,7 @@ pub fn convert_tokens(toks : Array[Token]) -> Array[Token] {
           }
           j += 1
         }
-        let data : Array[Int] = []
+        let data : Array[Int32] = []
         for k in i..<j {
           let piece = toks[k]
           if ety.size > 1 && piece.lit_ty.unwrap().elem().size == 1 {
@@ -280,7 +308,7 @@ pub fn convert_tokens(toks : Array[Token]) -> Array[Token] {
 }
 
 ///|
-fn decode_utf8_ints(b : Array[Int]) -> Array[Int] {
+fn decode_utf8_ints(b : Array[Int32]) -> Array[Int32] {
   let out = []
   let mut i = 0
   while i < b.length() {
@@ -292,11 +320,15 @@ fn decode_utf8_ints(b : Array[Int]) -> Array[Int] {
       out.push(((c & 0x1F) << 6) | (b[i + 1] & 0x3F))
       i += 2
     } else if c < 0xF0 && i + 2 < b.length() {
-      out.push(((c & 0x0F) << 12) | ((b[i + 1] & 0x3F) << 6) | (b[i + 2] & 0x3F))
+      out.push(
+        ((c & 0x0F) << 12) | ((b[i + 1] & 0x3F) << 6) | (b[i + 2] & 0x3F),
+      )
       i += 3
     } else if i + 3 < b.length() {
       out.push(
-        ((c & 0x07) << 18) | ((b[i + 1] & 0x3F) << 12) | ((b[i + 2] & 0x3F) << 6) |
+        ((c & 0x07) << 18) |
+        ((b[i + 1] & 0x3F) << 12) |
+        ((b[i + 2] & 0x3F) << 6) |
         (b[i + 3] & 0x3F),
       )
       i += 4

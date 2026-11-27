@@ -26,18 +26,31 @@ fn Driver::apply_super(d : Driver) -> Unit {
   d.x.polly = true
   d.x.hot_cold = true
   d.field_split = true
-  notes.push("O3+LTO, MLGO inliner, Polly, z3 superopt, hot/cold function split, hot/cold field split of internal arrays")
+  notes.push(
+    "O3+LTO, MLGO inliner, Polly, z3 superopt, hot/cold function split, hot/cold field split of internal arrays",
+  )
   // closed world only when nothing outside this link can reference our symbols
-  let has_obj = d.inputs.iter().any(f => has_ext(f, [".o", ".a", ".so"]) || f.contains(".so."))
-  let exports = d.link_args.iter().any(a => a == "-rdynamic" || a == "-shared" ||
-    a.contains("export-dynamic") || a.contains("-E,") || a == "-Wl,-E")
+  let has_obj = d.inputs
+    .iter()
+    .any(f => has_ext(f, [".o", ".a", ".so"]) || f.contains(".so."))
+  let exports = d.link_args
+    .iter()
+    .any(a => {
+      a == "-rdynamic" ||
+      a == "-shared" ||
+      a.contains("export-dynamic") ||
+      a.contains("-E,") ||
+      a == "-Wl,-E"
+    })
   // C++: libstdc++ may call user replacements (operator new, ...) by name
   let any_cxx = d.inputs.iter().any(f => is_cxx(f)) || d.lang == "c++"
   if d.mode == "link" && !has_obj && !exports && !any_cxx {
     d.closed_world = true
     notes.push("closed-world")
   } else {
-    notes.push("closed-world skipped (objects, C++ or exported symbols in link)")
+    notes.push(
+      "closed-world skipped (objects, C++ or exported symbols in link)",
+    )
   }
   // profiles, if any were collected
   if d.x.prof_use == "" && d.x.sample_use == "" {
@@ -57,13 +70,19 @@ fn Driver::apply_super(d : Driver) -> Unit {
     // measured counts drive inlining instead.
     d.mlgo = false
     d.closed_world = false
-    notes.push("instrumented PGO: MLGO and closed-world off (profile is keyed on the uninternalised IR)")
+    notes.push(
+      "instrumented PGO: MLGO and closed-world off (profile is keyed on the uninternalised IR)",
+    )
   }
   if d.x.prof_use != "" || d.x.sample_use != "" {
     d.x.split_machine_fns = true
-    notes.push("PGO (\{d.x.prof_use}\{d.x.sample_use}) + machine-function splitting")
+    notes.push(
+      "PGO (\{d.x.prof_use}\{d.x.sample_use}) + machine-function splitting",
+    )
   } else {
-    notes.push("no profile found (collect one with -fprofile-generate=limitc-profile)")
+    notes.push(
+      "no profile found (collect one with -fprofile-generate=limitc-profile)",
+    )
   }
   let out = if d.output == "" { "a.out" } else { d.output }
   if d.x.bolt == "" && d.mode == "link" && @fs.path_exists(out + ".fdata") {

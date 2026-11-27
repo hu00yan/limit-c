@@ -2,9 +2,5 @@ warnings = "-1-2-3-6-7-9-15-20-23-27-28-29"
 
 options(
   "native-stub": [ "z3_stub.c" ],
-  link: {
-    "native": {
-      "stub-cc-flags": "-O2",
-    },
-  },
+  link: { "native": { "stub-cc-flags": "-O2" } },
 )
