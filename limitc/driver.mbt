@@ -25,6 +25,7 @@ struct Driver {
   mut superopt : Bool
   mut mlgo : Bool
   mut closed_world : Bool
+  mut stoke : Bool
   mut pic : Bool
   mut cpu : String
 }
@@ -44,6 +45,7 @@ fn usage() -> Unit {
       #|  -march=CPU           default: native
       #|  --mlgo               MLGO inlining policy (official model, MoonBit TFLite)
       #|  --superopt           z3-verified integer superoptimizer (MoonBit + z3 FFI)
+      #|  --stoke              STOKE-style search over each function's XMM code (report only)
       #|  --closed-world       internalize everything but main (whole-program)
       #|  -v                   timings
     ),
@@ -106,6 +108,7 @@ fn parse_args(args : Array[String]) -> Driver {
     superopt: false,
     mlgo: false,
     closed_world: false,
+    stoke: false,
     pic: true,
     cpu: "native",
   }
@@ -136,6 +139,7 @@ fn parse_args(args : Array[String]) -> Driver {
       "--superopt" => d.superopt = true
       "--mlgo" => d.mlgo = true
       "--closed-world" => d.closed_world = true
+      "--stoke" => d.stoke = true
       "-o" => {
         d.output = take(i)
         i += 1
@@ -421,7 +425,75 @@ fn Driver::optimize(
     }
     timed(d, "superopt", t1)
   }
+  if d.stoke {
+    stoke_report(d, m, tm)
+  }
   m
+}
+
+///|
+fn stoke_report(d : Driver, m : @llvm.Module, tm : @llvm.TargetMachine) -> Unit raise @llvm.LLVMError {
+  let t0 = @llvm.now_ns()
+  let path = "/tmp/limitc-stoke-\{@llvm.now_ns()}.s"
+  m.emit_asm(tm, path)
+  let asm = @fs.read_file_to_string(path) catch { _ => "" }
+  @fs.remove_file(path) catch { _ => () }
+  let mut nf = 0
+  let mut improved = 0
+  // XMM return registers per function, from the IR return type
+  let rets : Map[String, Array[Int]] = {}
+  for l in m.to_text().split("\n") {
+    if l.has_prefix("define ") {
+      match l.find("@") {
+        Some(at) => {
+          let head = l.view(end_offset=at).to_string()
+          let rest = l.view(start_offset=at + 1).to_string()
+          let name = match rest.find("(") {
+            Some(k) => rest.view(end_offset=k).to_string()
+            None => rest
+          }
+          rets[name] = if head.has_suffix(" void ") {
+            []
+          } else if head.has_suffix(" float ") || head.has_suffix(" double ") {
+            [0]
+          } else if head.contains("{") || head.contains("<") {
+            [0, 1]
+          } else {
+            [] // integer / pointer return: no XMM register is live-out
+          }
+        }
+        None => ()
+      }
+    }
+  }
+  for f in @stoke.functions_of_asm(asm) {
+    let r = @stoke.harvest_and_search(f.0, f.1, ret_regs=rets.get(f.0).unwrap_or([0, 1]))
+    if r.harvested.length() < 2 {
+      continue
+    }
+    nf += 1
+    match r.found {
+      Some(p) => {
+        improved += 1
+        @cfront.eprint("[limitc] stoke: \{r.function}: \{r.harvested.length()} -> \{p.length()} XMM ops (\{r.method})\n")
+        for i in r.harvested {
+          @cfront.eprint("[limitc]     - \{@stoke.fmt_ins(i)}\n")
+        }
+        for i in p {
+          @cfront.eprint("[limitc]     + \{@stoke.fmt_ins(i)}\n")
+        }
+        if r.note != "" {
+          @cfront.eprint("[limitc]     note: \{r.note}\n")
+        }
+      }
+      None =>
+        if d.verbose {
+          @cfront.eprint("[limitc] stoke: \{r.function}: \{r.harvested.length()} XMM ops, no shorter sequence\n")
+        }
+    }
+  }
+  @cfront.eprint("[limitc] stoke: searched \{nf} functions, \{improved} shorter fragments found (report only, not applied)\n")
+  timed(d, "stoke", t0)
 }
 
 ///|

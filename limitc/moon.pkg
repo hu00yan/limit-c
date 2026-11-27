@@ -4,6 +4,7 @@ import {
   "Kaida-Amethyst/mbtcc/profile",
   "Kaida-Amethyst/mbtcc/superopt",
   "Kaida-Amethyst/mbtcc/mlgo",
+  "Kaida-Amethyst/mbtcc/stoke",
   "moonbitlang/x/fs",
   "moonbitlang/core/env",
 }
