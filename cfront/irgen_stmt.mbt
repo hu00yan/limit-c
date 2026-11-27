@@ -442,24 +442,68 @@ pub fn gen_module(
   }
   let saved = g.out.to_string()
   g.out.reset()
+  // Internal (static) functions are emitted only when something emitted
+  // references them, like clang's deferred emission; LLVM's GlobalDCE would
+  // delete the others anyway, so the program is unchanged, but unused
+  // `static inline` header functions no longer cost irgen, IR parsing,
+  // verification and early optimisation. References are taken from irgen's
+  // own record (`mutable_refs`, filled by every `@name` it prints), so the
+  // set is complete by construction.
+  let alias_targets : Map[String, Bool] = {}
   for o in objs {
-    if o.is_function && o.body is Some(_) && o.alias_of == "" {
-      g.function(o)
-      if o.is_constructor {
-        g.ctors.push(o.llname)
-      }
-      if o.is_destructor {
-        g.dtors.push(o.llname)
-      }
-      if o.is_used {
-        used.push(o.llname)
+    if o.alias_of != "" {
+      alias_targets[o.alias_of] = true
+    }
+  }
+  let emitted_fns : Map[String, Bool] = {}
+  let emit_fn = fn(o : Obj) {
+    emitted_fns[o.llname] = true
+    g.function(o)
+    if o.is_constructor {
+      g.ctors.push(o.llname)
+    }
+    if o.is_destructor {
+      g.dtors.push(o.llname)
+    }
+    if o.is_used {
+      used.push(o.llname)
+    }
+  }
+  let deferrable = fn(o : Obj) {
+    o.is_static &&
+    !o.is_used &&
+    !o.is_constructor &&
+    !o.is_destructor &&
+    !alias_targets.contains(o.llname) &&
+    !alias_targets.contains(o.name)
+  }
+  for o in objs {
+    if o.is_function && o.body is Some(_) && o.alias_of == "" && !deferrable(o) {
+      emit_fn(o)
+    }
+  }
+  let emit_referenced = fn() {
+    let mut changed = true
+    while changed {
+      changed = false
+      for o in objs {
+        if o.is_function &&
+          o.body is Some(_) &&
+          o.alias_of == "" &&
+          !emitted_fns.contains(o.llname) &&
+          g.mutable_refs.contains(o.llname) {
+          emit_fn(o)
+          changed = true
+        }
       }
     }
   }
+  emit_referenced()
   fn_out.write_string(g.out.to_string())
   g.out.reset()
   g.out.write_string(saved)
   // data
+  let emitted_vars : Map[String, Bool] = {}
   for o in objs {
     if o.is_function {
       continue
@@ -467,6 +511,7 @@ pub fn gen_module(
     if !o.is_definition && !g.mutable_refs.contains(o.llname) {
       continue
     }
+    emitted_vars[o.llname] = true
     if g.gsoa.get(o.llname) is Some(c) {
       g.emit_gsoa(c)
     } else if o.alias_of != "" ||
@@ -476,6 +521,22 @@ pub fn gen_module(
     }
     if o.is_used && o.is_static {
       used.push(o.llname)
+    }
+  }
+  // static functions referenced only from data (function-pointer tables,
+  // `&&label` initializers), then the external variables they use
+  let data_text = g.out.to_string()
+  g.out.reset()
+  emit_referenced()
+  fn_out.write_string(g.out.to_string())
+  g.out.reset()
+  g.out.write_string(data_text)
+  for o in objs {
+    if !o.is_function &&
+      !emitted_vars.contains(o.llname) &&
+      g.mutable_refs.contains(o.llname) {
+      emitted_vars[o.llname] = true
+      g.emit_global(o)
     }
   }
   // function aliases

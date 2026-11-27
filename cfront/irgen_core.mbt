@@ -652,6 +652,10 @@ fn IRGen::global_init(self : IRGen, o : Obj) -> (String, String) {
       let (fname, node) = label_vals[try! @string.parse_int(
           r.label.view(start_offset=3),
         )]
+      match self.by_llname.get(fname) {
+        Some(t) => self.mutable_refs[t.llname] = t
+        None => ()
+      }
       "blockaddress(@\{quote_name(fname)}, %\{node.unique_label})"
     } else {
       match self.by_llname.get(r.label) {
