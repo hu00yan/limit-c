@@ -251,6 +251,10 @@ fn Ext::linker_flag(x : Ext) -> String {
   if x.fuse_ld != "" {
     return "-fuse-ld=" + x.fuse_ld
   }
+  // BOLT cannot disassemble mold's PLT layout; fall back to lld/bfd there.
+  if x.bolt != "" {
+    return if first_existing(["/usr/bin/ld.lld"]) is Some(_) { "-fuse-ld=lld" } else { "" }
+  }
   if first_existing(["/usr/bin/mold", "/usr/local/bin/mold", limitc_root() + "/libexec/mold"]) is Some(p) {
     return if p.has_prefix("/usr/bin") { "-fuse-ld=mold" } else { "--ld-path=" + p }
   }
@@ -429,8 +433,14 @@ fn Ext::post_link(x : Ext, d : Driver, out : String) -> Unit raise @llvm.LLVMErr
   } else {
     let fd = if x.bolt == "train" {
       // instrument a copy, run the training command against it, then optimise
-      let inst = (if out.has_prefix("/") || out.has_prefix(".") { out } else { "./" + out }) + ".bolt-inst"
-      let fd = out + ".fdata"
+      // absolute paths: the training command may cd elsewhere
+      let abs = if out.has_prefix("/") {
+        out
+      } else {
+        @env.current_dir().unwrap_or(".") + "/" + out
+      }
+      let inst = abs + ".bolt-inst"
+      let fd = abs + ".fdata"
       let _ = run_cmd(d, "rm -f \{shell_quote(fd)}")
       if !bolt_run(d, "\{q} -instrument -instrumentation-file=\{shell_quote(fd)} -o \{shell_quote(inst)}") {
         raise @llvm.LLVMError("llvm-bolt -instrument failed")

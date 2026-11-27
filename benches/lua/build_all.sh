@@ -6,7 +6,7 @@
 set -e
 SRC_DIR=${LUA_SRC:-/workspace/limitc-bench-src/lua-5.4.7/src}
 TESTS=${LUA_TESTS:-/workspace/limitc-bench-src/lua-5.4.7-tests}
-L=${LIMITC:-/tmp/limitc-rel}; O=${OUT:-/tmp/luabench}; mkdir -p $O
+L=${LIMITC:-$(cd "$(dirname "$0")/../.." && pwd)/release-out/limitc}; O=${OUT:-/tmp/luabench}; mkdir -p $O
 cd $SRC_DIR; SRC="$(ls *.c | grep -v luac.c)"; F="-O3 -march=native -DLUA_COMPAT_5_3 -DLUA_USE_LINUX"
 train() { (cd $TESTS && "$1" -e"_U=true" all.lua >/dev/null 2>&1 || true); }
 gcc   $F -flto $SRC -o $O/lua_gcc -lm -ldl
@@ -22,4 +22,17 @@ clang $F -flto -fprofile-instr-use=$O/clang.profdata $SRC -o $O/lua_clang_pgo -l
 # limitc PGO
 rm -rf $O/lcprof; $L $F -fprofile-generate=$O/lcprof $SRC -o $O/lua_limitc_gen -ldl; train $O/lua_limitc_gen
 $L $F -fprofile-use=$O/lcprof $SRC -o $O/lua_limitc_pgo -ldl
+# PGO + BOLT (same training run for the BOLT profile)
+B=/usr/lib/llvm-19/bin
+bolt_manual() { # $1 = input binary linked with --emit-relocs, $2 = output
+  $B/llvm-bolt "$1" -instrument -instrumentation-file=$O/bolt.fdata -o $O/bolt_inst -skip-funcs=luaV_execute/1 >/dev/null 2>&1
+  rm -f $O/bolt.fdata; train $O/bolt_inst
+  $B/llvm-bolt "$1" -o "$2" -data=$O/bolt.fdata -reorder-blocks=ext-tsp -reorder-functions=cdsort \
+    -split-functions -split-all-cold -split-eh -icf=1 -use-gnu-stack -skip-funcs=luaV_execute/1 >/dev/null 2>&1 || cp "$1" "$2"
+}
+gcc $F -flto -fprofile-use -fprofile-dir=$O/gcda -fprofile-partial-training -Wno-missing-profile $SRC -o $O/lua_gcc_pgo_relocs -lm -ldl -Wl,--emit-relocs
+bolt_manual $O/lua_gcc_pgo_relocs $O/lua_gcc_pgo_bolt
+clang $F -flto -fprofile-instr-use=$O/clang.profdata $SRC -o $O/lua_clang_pgo_relocs -lm -ldl -Wl,--emit-relocs
+bolt_manual $O/lua_clang_pgo_relocs $O/lua_clang_pgo_bolt
+$L $F -fprofile-use=$O/lcprof $SRC -o $O/lua_limitc_pgo_bolt -ldl --bolt-train="cd $TESTS && {} -e_U=true all.lua"
 ls -la $O | grep lua_
