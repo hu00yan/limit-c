@@ -355,6 +355,17 @@ fn first_existing(cands : Array[String]) -> String? {
 }
 
 ///|
+/// lld as a driver flag if it is installed: `ld.lld` on PATH (Debian `lld`
+/// package) or only the versioned binaries of apt.llvm.org's `lld-19`; for
+/// the latter `link_args` adds `-B/usr/lib/llvm-19/bin` so gcc finds it.
+fn lld_flag() -> String {
+  match first_existing(["/usr/bin/ld.lld", "/usr/lib/llvm-19/bin/ld.lld"]) {
+    Some(_) => "-fuse-ld=lld"
+    None => ""
+  }
+}
+
+///|
 /// Pick the linker: explicit -fuse-ld, else the fastest available
 /// (mold > lld > gold > bfd).
 fn Ext::linker_flag(x : Ext) -> String {
@@ -367,11 +378,7 @@ fn Ext::linker_flag(x : Ext) -> String {
   // BOLT cannot disassemble mold's PLT layout; fall back to lld/bfd there.
   // Propeller's symbol ordering needs lld (--symbol-ordering-file).
   if x.bolt != "" || x.symbol_order != "" || x.bb_sections != "" {
-    return if first_existing(["/usr/bin/ld.lld"]) is Some(_) {
-      "-fuse-ld=lld"
-    } else {
-      ""
-    }
+    return lld_flag()
   }
   if first_existing([
       "/usr/bin/mold",
@@ -385,8 +392,9 @@ fn Ext::linker_flag(x : Ext) -> String {
       "--ld-path=" + p
     }
   }
-  if first_existing(["/usr/bin/ld.lld"]) is Some(_) {
-    return "-fuse-ld=lld"
+  let lld = lld_flag()
+  if lld != "" {
+    return lld
   }
   if first_existing(["/usr/bin/ld.gold"]) is Some(_) {
     return "-fuse-ld=gold"
@@ -410,6 +418,11 @@ fn Ext::link_args(x : Ext, any_cxx : Bool) -> Array[String] {
   let lf = x.linker_flag()
   if lf != "" {
     r.push(lf)
+  }
+  if lf == "-fuse-ld=lld" &&
+    !@fs.path_exists("/usr/bin/ld.lld") &&
+    @fs.path_exists("/usr/lib/llvm-19/bin/ld.lld") {
+    r.push("-B/usr/lib/llvm-19/bin")
   }
   if x.symbol_order != "" {
     if lf != "-fuse-ld=lld" {
