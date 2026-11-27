@@ -4,7 +4,7 @@
 # Usage: nohup benches/bench_all.sh > /tmp/bench_all.log 2>&1 &
 R=$(cd "$(dirname "$0")/.." && pwd); L=${LIMITC:-$R/release-out/limitc}
 LD=${LIMITC_DEV:-$R/_build/native/debug/build/limitc/limitc.exe}  # system-LLVM build (has Polly)
-K=${KPHP:-/workspace/kphp-kdb}; T=/tmp/benchall; mkdir -p $T
+K=${KPHP:-$R/bench-src/kphp-kdb}; T=/tmp/benchall; mkdir -p $T
 mintime() { local n=$1; shift; local b=999999999; for i in $(seq $n); do s=$(date +%s%N); "$@" >/dev/null; e=$(date +%s%N); t=$(( (e-s)/1000000 )); [ $t -lt $b ] && b=$t; done; echo $b; }
 echo "== start $(date) load: $(cut -d' ' -f1-3 /proc/loadavg) nproc=$(nproc)"
 echo "== lua (MIN of 7, interleaved rounds, ms)"

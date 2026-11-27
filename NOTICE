@@ -1,0 +1,19 @@
+limitc (Limit-C compiler)
+Copyright 2026 Tenghu Zhang
+
+This product is a fork of mbtcc (https://github.com/moonbitlang/mbtcc),
+Copyright 2025 International Digital Economy Academy, licensed under the
+Apache License, Version 2.0. limitc's own additions are released under the
+same license (see LICENSE). Files carrying an upstream copyright header keep
+it; files added or substantially rewritten for limitc are
+Copyright 2026 Tenghu Zhang.
+
+This product includes third-party components under their own licenses;
+see THIRD_PARTY.md for the full list and license texts.
+
+- chibicc tests, headers and design (chibicc/): MIT License,
+  Copyright (c) 2019 Rui Ueyama. See chibicc/LICENSE.
+- parser/c.g4 (ANTLR C grammar): BSD License,
+  Copyright (c) 2013 Sam Harwell. See the header of parser/c.g4.
+- third_party/mlgo/*/model.tflite (LLVM MLGO policy models from
+  google/ml-compiler-opt): Apache License 2.0, Copyright Google LLC.

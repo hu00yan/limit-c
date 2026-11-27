@@ -3,7 +3,7 @@
 # sequential, one process at a time). Reports which compile and the wall time
 # summed over files that all three compile.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-K="${KPHP:-/workspace/kphp-kdb}"
+K="${KPHP:-$root/bench-src/kphp-kdb}"
 L="${LIMITC:-$root/_build/native/release/build/limitc/limitc.exe}"
 out="${TMPDIR:-/tmp}/limitc-kall"; mkdir -p "$out"
 OPT="${OPT:--O2}"

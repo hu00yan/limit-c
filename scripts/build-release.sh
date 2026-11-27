@@ -29,7 +29,9 @@ rm -rf $pkg; mkdir -p $pkg/bin $pkg/share/limitc/include $pkg/share/limitc/third
 cp release-out/limitc $pkg/bin/
 cp include/*.h $pkg/share/limitc/include/
 cp third_party/mlgo/inlining-Oz-v1.2/model.tflite $pkg/share/limitc/third_party/mlgo/inlining-Oz-v1.2/
-cp LIMITC.md scripts/install.sh $pkg/
+cp LIMITC.md README.md LICENSE NOTICE THIRD_PARTY.md scripts/install.sh $pkg/
+cp chibicc/LICENSE $pkg/LICENSE.chibicc
+cp third_party/mlgo/README.md $pkg/share/limitc/third_party/mlgo/
 tar -C release-out -czf $pkg.tar.gz $(basename $pkg)
 ls -la release-out/limitc $pkg.tar.gz
 echo "NEEDED:"; readelf -d release-out/limitc | grep -E "NEEDED|RUNPATH"

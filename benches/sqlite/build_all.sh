@@ -3,7 +3,7 @@
 # PGO trains on `speedtest1 --size 10`; measured at --size 60 (benches/sqlite/run.sh).
 set -e
 R=$(cd "$(dirname "$0")/../.." && pwd)
-S=${SQLITE_SRC:-/workspace/limitc-bench-src}; L=${LIMITC:-$R/release-out/limitc}; O=${OUT:-/tmp/sqlbench}; mkdir -p $O
+S=${SQLITE_SRC:-$R/bench-src}; L=${LIMITC:-$R/release-out/limitc}; O=${OUT:-/tmp/sqlbench}; mkdir -p $O
 SRC="$S/speedtest1.c $S/sqlite-amalgamation-3460100/sqlite3.c"
 F="-O3 -march=native -I$S/sqlite-amalgamation-3460100 -DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_LOAD_EXTENSION"
 train() { (cd $O && "$1" --size 10 --memdb >/dev/null 2>&1 || true); }

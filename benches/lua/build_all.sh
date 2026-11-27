@@ -4,8 +4,8 @@
 # PGO variants train on the official Lua test suite (all.lua), then are
 # measured on benches/lua/*.lua (a different workload).
 set -e
-SRC_DIR=${LUA_SRC:-/workspace/limitc-bench-src/lua-5.4.7/src}
-TESTS=${LUA_TESTS:-/workspace/limitc-bench-src/lua-5.4.7-tests}
+SRC_DIR=${LUA_SRC:-$(cd "$(dirname "$0")/../.." && pwd)/bench-src/lua-5.4.7/src}
+TESTS=${LUA_TESTS:-$(cd "$(dirname "$0")/../.." && pwd)/bench-src/lua-5.4.7-tests}
 L=${LIMITC:-$(cd "$(dirname "$0")/../.." && pwd)/release-out/limitc}; O=${OUT:-/tmp/luabench}; mkdir -p $O
 cd $SRC_DIR; SRC="$(ls *.c | grep -v luac.c)"; F="-O3 -march=native -DLUA_COMPAT_5_3 -DLUA_USE_LINUX"
 train() { (cd $TESTS && "$1" -e"_U=true" all.lua >/dev/null 2>&1 || true); }

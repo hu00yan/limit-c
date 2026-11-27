@@ -18,3 +18,8 @@ gha-creds-*.json
 !llvm/llvm_stub.c
 limitc/embed_data.h
 release-out/
+bench-src/
+*.fdata
+*.profraw
+*.profdata
+limitc-profile/

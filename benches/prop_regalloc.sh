@@ -4,9 +4,9 @@
 # default eviction advisor, on Lua, sqlite and the kphp micro benchmark.
 # Usage: nohup benches/prop_regalloc.sh > LOG 2>&1 &
 R=$(cd "$(dirname "$0")/.." && pwd); L=${LIMITC:-$R/release-out/limitc}
-MLLIB=${MLGO_LLVM_LIB:-/workspace/mlgo-llvm/build/lib}
-K=${KPHP:-/workspace/kphp-kdb}; T=/tmp/propra; mkdir -p $T
-S=/workspace/limitc-bench-src; TESTS=$S/lua-5.4.7-tests
+MLLIB=${MLGO_LLVM_LIB:?set MLGO_LLVM_LIB to the custom LLVM lib dir}
+K=${KPHP:-$R/bench-src/kphp-kdb}; T=/tmp/propra; mkdir -p $T
+S=${BENCH_SRC:-$R/bench-src}; TESTS=$S/lua-5.4.7-tests
 echo "== start $(date) load: $(cut -d' ' -f1-3 /proc/loadavg)"
 # ---- Lua
 LS=$S/lua-5.4.7/src; cd $LS; SRC="$(ls *.c | grep -v luac.c)"; F="-O3 -march=native -DLUA_COMPAT_5_3 -DLUA_USE_LINUX"

@@ -4,7 +4,7 @@
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
-K="${KPHP:-/workspace/kphp-kdb}"
+K="${KPHP:-$root/bench-src/kphp-kdb}"
 L="${LIMITC:-$root/_build/native/debug/build/limitc/limitc.exe}"
 out="${TMPDIR:-/tmp}/limitc-kphp"; mkdir -p "$out"
 FLAGS="-O2 -fcommon -fwrapv -fno-strict-aliasing -I $K/common -I $K/binlog -I $K/net -I $K/kfs -I $K/drinkless -I $K"
