@@ -1,0 +1,92 @@
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "create this GitHub release (e.g. v0.1.0) after all checks pass; empty = just CI"
+        required: false
+        default: ""
+permissions:
+  contents: write
+jobs:
+  build-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: LLVM 19 + toolchain
+        run: |
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-19 main" | sudo tee /etc/apt/sources.list.d/llvm19.list
+          sudo apt-get update
+          sudo apt-get install -y llvm-19 llvm-19-dev libllvm19 clang-19 libclang-rt-19-dev \
+            libpolly-19-dev bolt-19 lld-19 mold libz3-dev
+      - name: MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: unpack models
+        run: scripts/unpack-models.sh
+      - name: moon test
+        run: moon update && moon test --target native
+      - name: build
+        run: moon build --target native
+      - name: end-to-end
+        run: |
+          tests/run_ctest.sh
+          tests/san/run_san.sh
+          tests/pgo/run_pgo.sh
+          tests/bolt/run_bolt.sh
+          tests/restricted/run_restricted.sh
+          tests/restricted/run_ext.sh
+          tests/fieldsplit/run_fieldsplit.sh
+          tests/propeller/run_propeller.sh
+      - name: formal verification (moon prove; Why3 + z3)
+        run: |
+          sudo apt-get install -y why3 z3 && why3 config detect
+          moon prove vlayout
+      - name: release build
+        env: { LLVM_CONFIG: /usr/lib/llvm-19/bin/llvm-config }
+        run: scripts/build-release.sh
+      - name: clean-prefix install check (uses the system LLVM 19)
+        run: |
+          sh scripts/install.sh --prefix "$RUNNER_TEMP/pfx" release-out/limitc-*-linux-x86_64.tar.gz
+          mv _build _build.hidden   # make sure the installed copy does not use the source tree
+          printf '#include <stdio.h>\nint main(void){puts("ok");return 0;}\n' > t.c
+          "$RUNNER_TEMP/pfx/bin/limitc" -O2 t.c -o t && ./t
+          "$RUNNER_TEMP/pfx/bin/limitc" -fsanitize=address tests/san/asan_heap.c -o a && ! ./a
+          mv _build.hidden _build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: limitc-linux-x86_64
+          path: |
+            release-out/*.tar.gz
+            release-out/get.sh
+            release-out/SHA256SUMS
+      - name: publish release
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cat release-out/SHA256SUMS
+          gh release create "${{ inputs.release_tag }}" --target "$GITHUB_SHA" \
+            --title "limitc ${{ inputs.release_tag }}" --notes-file docs/release-notes-v0.1.0.md \
+            release-out/limitc-*-linux-x86_64.tar.gz release-out/get.sh release-out/SHA256SUMS
+
+  # The README one-liner, from the published release, in a fresh container.
+  verify-release:
+    needs: build-test
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    steps:
+      - name: README install, fresh Ubuntu 24.04
+        run: |
+          apt-get update && apt-get install -y curl ca-certificates libllvm19 libclang-rt-19-dev llvm-19 gcc
+          V="${{ inputs.release_tag }}"
+          curl -fsSL "https://github.com/${{ github.repository }}/releases/download/$V/get.sh" | LIMITC_VERSION="${V#v}" sh
+          export PATH="$HOME/.local/bin:$PATH"
+          limitc --version
+          printf '#include <stdio.h>\nint main(void){puts("hello from limitc");return 0;}\n' > h.c
+          limitc -O2 h.c -o h && ./h
+          limitc -Osuper h.c -o h2 && ./h2
