@@ -31,7 +31,7 @@ jobs:
       - name: moon test
         run: moon update && moon test --target native
       - name: build
-        run: moon build --target native
+        run: moon build --target native && moon build --target native --release
       - name: end-to-end
         run: |
           tests/run_ctest.sh
