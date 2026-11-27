@@ -1,7 +1,7 @@
 #!/bin/bash
 # restricted-mode layout bench: gcc/clang -O3 vs limitc plain vs limitc restricted (MIN of 5)
 H=$(cd "$(dirname "$0")" && pwd); R=$(cd "$H/../.." && pwd)
-L=${LIMITC:-$R/_build/native/debug/build/limitc/limitc.exe}; T=/tmp/rbench; mkdir -p $T
+L=$(sh "$(cd "$(dirname "$0")/../.." && pwd)/scripts/limitc-path.sh"); T=/tmp/rbench; mkdir -p $T
 F="-O3 -march=native -ffp-contract=off"
 gcc $F -Wno-unknown-pragmas $H/sim.c -o $T/gcc; clang $F -Wno-unknown-pragmas $H/sim.c -o $T/clang
 $L $F -DPLAIN $H/sim.c -o $T/limitc_plain; $L $F $H/sim.c -o $T/limitc_restricted

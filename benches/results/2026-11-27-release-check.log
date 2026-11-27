@@ -1,0 +1,157 @@
+
+=== unit tests (21:26:56)
+Total tests: 187, passed: 187, failed: 0.
+
+=== builds (21:26:58)
+Warning: [0035]
+     ╭─[ /workspace/limit-c-mbtcc/limitc/driver.mbt:411:17 ]
+     │
+ 411 │   let (globals, asm) = @cfront.parse_file(f, fo)
+     │                 ─┬─  
+     │                  ╰─── Warning (reserved_keyword): The word `asm` is reserved for possible future use. Please consider using another name.
+─────╯
+Warning: [0035]
+     ╭─[ /workspace/limit-c-mbtcc/limitc/driver.mbt:436:40 ]
+     │
+ 436 │   let ir = @cfront.gen_module(globals, asm, fo.gen)
+     │                                        ─┬─  
+     │                                         ╰─── Warning (reserved_keyword): The word `asm` is reserved for possible future use. Please consider using another name.
+─────╯
+Warning: [0035]
+     ╭─[ /workspace/limit-c-mbtcc/limitc/driver.mbt:540:7 ]
+     │
+ 540 │   let asm = @fs.read_file_to_string(path) catch { _ => "" }
+     │       ─┬─  
+     │        ╰─── Warning (reserved_keyword): The word `asm` is reserved for possible future use. Please consider using another name.
+─────╯
+Warning: [0082]
+     ╭─[ /workspace/limit-c-mbtcc/limitc/driver.mbt:547:42 ]
+     │
+ 547 │   let rets : Map[String, Array[Int32]] = {}
+     │                                          ─┬  
+     │                                           ╰── Warning (ambiguous_braces): The `{}` is ambiguous among empty map literal, block expression, empty struct literal and empty JSON object. Use `Map([])` for an empty map, `TypeName::{}` for an empty struct literal, `Json::empty_object()` for an empty JSON object, or `{ () }` for an empty block.
+─────╯
+Warning: [0035]
+     ╭─[ /workspace/limit-c-mbtcc/limitc/driver.mbt:572:36 ]
+     │
+ 572 │   for f in @stoke.functions_of_asm(asm) {
+     │                                    ─┬─  
+     │                                     ╰─── Warning (reserved_keyword): The word `asm` is reserved for possible future use. Please consider using another name.
+─────╯
+Warning: [0082]
+    ╭─[ /workspace/limit-c-mbtcc/limitc/propeller.mbt:65:33 ]
+    │
+ 65 │   let fs : Map[String, PFunc] = {}
+    │                                 ─┬  
+    │                                  ╰── Warning (ambiguous_braces): The `{}` is ambiguous among empty map literal, block expression, empty struct literal and empty JSON object. Use `Map([])` for an empty map, `TypeName::{}` for an empty struct literal, `Json::empty_object()` for an empty JSON object, or `{ () }` for an empty block.
+────╯
+Warning: [0082]
+     ╭─[ /workspace/limit-c-mbtcc/limitc/propeller.mbt:270:35 ]
+     │
+ 270 │   let placed : Map[Int32, Bool] = {}
+     │                                   ─┬  
+     │                                    ╰── Warning (ambiguous_braces): The `{}` is ambiguous among empty map literal, block expression, empty struct literal and empty JSON object. Use `Map([])` for an empty map, `TypeName::{}` for an empty struct literal, `Json::empty_object()` for an empty JSON object, or `{ () }` for an empty block.
+─────╯
+Finished. moon: ran 3 tasks, now up to date (7 warnings, 0 errors)
+Warning: [0035]
+     ╭─[ /workspace/limit-c-mbtcc/limitc/driver.mbt:411:17 ]
+     │
+ 411 │   let (globals, asm) = @cfront.parse_file(f, fo)
+     │                 ─┬─  
+     │                  ╰─── Warning (reserved_keyword): The word `asm` is reserved for possible future use. Please consider using another name.
+─────╯
+Warning: [0035]
+     ╭─[ /workspace/limit-c-mbtcc/limitc/driver.mbt:436:40 ]
+     │
+ 436 │   let ir = @cfront.gen_module(globals, asm, fo.gen)
+     │                                        ─┬─  
+     │                                         ╰─── Warning (reserved_keyword): The word `asm` is reserved for possible future use. Please consider using another name.
+─────╯
+Warning: [0035]
+     ╭─[ /workspace/limit-c-mbtcc/limitc/driver.mbt:540:7 ]
+     │
+ 540 │   let asm = @fs.read_file_to_string(path) catch { _ => "" }
+     │       ─┬─  
+     │        ╰─── Warning (reserved_keyword): The word `asm` is reserved for possible future use. Please consider using another name.
+─────╯
+Warning: [0082]
+     ╭─[ /workspace/limit-c-mbtcc/limitc/driver.mbt:547:42 ]
+     │
+ 547 │   let rets : Map[String, Array[Int32]] = {}
+     │                                          ─┬  
+     │                                           ╰── Warning (ambiguous_braces): The `{}` is ambiguous among empty map literal, block expression, empty struct literal and empty JSON object. Use `Map([])` for an empty map, `TypeName::{}` for an empty struct literal, `Json::empty_object()` for an empty JSON object, or `{ () }` for an empty block.
+─────╯
+Warning: [0035]
+     ╭─[ /workspace/limit-c-mbtcc/limitc/driver.mbt:572:36 ]
+     │
+ 572 │   for f in @stoke.functions_of_asm(asm) {
+     │                                    ─┬─  
+     │                                     ╰─── Warning (reserved_keyword): The word `asm` is reserved for possible future use. Please consider using another name.
+─────╯
+Warning: [0082]
+    ╭─[ /workspace/limit-c-mbtcc/limitc/propeller.mbt:65:33 ]
+    │
+ 65 │   let fs : Map[String, PFunc] = {}
+    │                                 ─┬  
+    │                                  ╰── Warning (ambiguous_braces): The `{}` is ambiguous among empty map literal, block expression, empty struct literal and empty JSON object. Use `Map([])` for an empty map, `TypeName::{}` for an empty struct literal, `Json::empty_object()` for an empty JSON object, or `{ () }` for an empty block.
+────╯
+Warning: [0082]
+     ╭─[ /workspace/limit-c-mbtcc/limitc/propeller.mbt:270:35 ]
+     │
+ 270 │   let placed : Map[Int32, Bool] = {}
+     │                                   ─┬  
+     │                                    ╰── Warning (ambiguous_braces): The `{}` is ambiguous among empty map literal, block expression, empty struct literal and empty JSON object. Use `Map([])` for an empty map, `TypeName::{}` for an empty struct literal, `Json::empty_object()` for an empty JSON object, or `{ () }` for an empty block.
+─────╯
+Finished. moon: ran 4 tasks, now up to date (7 warnings, 0 errors)
+
+=== formal verification (21:27:19)
+  1 of 1 packages proved
+  3 goals proved
+
+=== end-to-end (debug and release compilers) (21:27:20)
+-- debug
+ctest (diff vs gcc): pass=107 fail=0
+sanitizers: pass=14 fail=0
+pgo: PASS
+autofdo periodic: PASS (4 profile lines)
+bolt: PASS
+mlgo+closed-world: PASS (mlgo: 4 call sites, inline=4 no=0)
+sum=27 sq=144
+restricted: PASS
+restricted ext: PASS
+fieldsplit: PASS
+propeller: PASS
+KPHP SMOKE: identical output (limitc vs gcc)
+-- release
+ctest (diff vs gcc): pass=107 fail=0
+sanitizers: pass=14 fail=0
+pgo: PASS
+autofdo periodic: PASS (4 profile lines)
+bolt: PASS
+mlgo+closed-world: PASS (mlgo: 4 call sites, inline=4 no=0)
+sum=27 sq=144
+restricted: PASS
+restricted ext: PASS
+fieldsplit: PASS
+propeller: PASS
+KPHP SMOKE: identical output (limitc vs gcc)
+
+=== release build (21:27:57)
+Finished. moon: no work to do
+ 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x000000000000001d (RUNPATH)            Library runpath: [/usr/lib/llvm-19/lib:/usr/lib/llvm-19/lib:/usr/lib64/llvm19/lib:/usr/lib/llvm19/lib:/home/linuxbrew/.linuxbrew/opt/llvm@19/lib]
+61111cfec292c1796fe29a6192e2f3c0cb6aaccbcb5db8ddcb5a41d7de0ab068  limitc-0.1.0-linux-x86_64.tar.gz
+59652d392bd9bdf7f28281b69ca5f5b4502a33d40afb21157d50d2eab6e54cc3  get.sh
+
+=== fresh-sandbox install via get.sh (21:27:57)
+limitc-0.1.0-linux-x86_64.tar.gz: OK
+installed: limitc 0.1.0 (MoonBit; system LLVM 19: /usr/lib/llvm-19/lib) data: /home/u/.local/share/limitc; compiler-rt: /usr/lib/llvm-19/lib/clang/19/lib/linux
+add to PATH: export PATH="/home/u/.local/bin:$PATH"
+limitc 0.1.0 (MoonBit; system LLVM 19: /usr/lib/llvm-19/lib) data: /home/u/.local/share/limitc; compiler-rt: /usr/lib/llvm-19/lib/clang/19/lib/linux
+hello from limitc
+hello from limitc
+asan: caught use-after-free
+sandbox: no source tree, no MoonBit
+
+RELEASE CHECK: PASS (Fri Nov 27 21:27:59 CST 2026)

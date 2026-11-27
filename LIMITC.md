@@ -278,9 +278,22 @@ Files:
 - `packaging/homebrew/limitc.rb` (`depends_on "llvm@19"`, Linux only) and
   `packaging/nix/default.nix` (llvmPackages_19). URLs and sha256 are
   placeholders.
-- `.github/workflows/ci.yml` uses apt.llvm.org LLVM 19 and MoonBit, and runs
-  the tests, the release build, the .deb and an install check. It has never
-  run, because nothing has been pushed. **No release has been made.**
+- No hosted CI. A release is gated by `scripts/release-check.sh`, run
+  locally before tagging: unit tests, `moon prove`, every end-to-end suite
+  with both the debug and the release compiler, the release build, and the
+  README one-liner (`get.sh`) in a fresh bubblewrap sandbox (empty `$HOME`,
+  no source tree, no MoonBit, only the system LLVM 19, release files served
+  over HTTP like GitHub serves them).
+- Lessons from the one GitHub Actions run (fresh Ubuntu 24.04, apt.llvm.org
+  LLVM 19), both fixed in the code, not in the CI recipe:
+  - the test scripts assumed a particular `moon build` output (some used
+    the debug, some the release binary) and failed with "No such file" on a
+    machine that had built only one: they now ask `scripts/limitc-path.sh`
+    (`$LIMITC`, else the newest build, else a clear error);
+  - lld was only found as `/usr/bin/ld.lld` (Debian's `lld` package);
+    apt.llvm.org's `lld-19` installs only `ld.lld-19` and
+    `/usr/lib/llvm-19/bin/ld.lld`, so Propeller died with "needs lld". The
+    driver now finds that one too and passes `-B/usr/lib/llvm-19/bin` to gcc.
 
 Verified on 2026-11-27 in bubblewrap sandboxes with `/workspace`, `$HOME`
 and `~/.moon` hidden:
@@ -319,7 +332,7 @@ Non-blank lines in the repository (2026-11-27, `git ls-files`):
 | unit tests (`*_test.mbt`) | 619 | MoonBit |
 | upstream mbtcc (RISC-V chibicc port; only ported to the current toolchain) | 24,855 | MoonBit + C |
 | test programs: ctest/ctest2, tests/*, vendored chibicc suite | 7,048 + 616 + 10,369 | C |
-| benches, packaging, CI, scripts | ~2,400 | sh/C/yml/toml |
+| benches, packaging, scripts | ~2,400 | sh/C/yml/toml |
 | total | 63,545 (41,064 MoonBit) | |
 
 The limitc work itself (from the first port commit to now) adds about
@@ -671,7 +684,7 @@ Other interim items:
   InlineAdvisor. With an instrumented profile `-Osuper` turns MLGO and
   closed-world off (they would change CFG hashes and discard counts).
 - **macOS/M1** unsupported (see Distribution).
-- **CI and packaging recipes** are written but never run on GitHub; release
-  URLs/sha256 are placeholders. Nothing has been released or pushed.
+- **Packaging recipes** (Homebrew, Nix) are written but not published;
+  their sha256 is a placeholder.
 - **SoA of parameters** (`limit.toml` `rules.soa`, `abi = "params"`)
   rewrites only `T *p` parameters indexed as `p[i].f`.

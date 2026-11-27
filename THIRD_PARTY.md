@@ -25,7 +25,7 @@ The TFLite flatbuffer layout is read by hand-written MoonBit code
 | z3 (`libz3.so.4`) | `dlopen` for `--superopt` | MIT |
 | clang++ | C++ front end for `.cpp` inputs | Apache-2.0 WITH LLVM-exception |
 | MoonBit toolchain, `moonbitlang/core`, `moonbitlang/x` | build only | Apache-2.0 (libraries) |
-| Why3, z3 | `moon prove` in CI only | LGPL-2.1 / MIT |
+| Why3, z3 | `moon prove` in the release check only | LGPL-2.1 / MIT |
 
 ## Benchmark inputs (downloaded by `scripts/fetch-bench-sources.sh`, never committed)
 
