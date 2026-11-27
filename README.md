@@ -1,12 +1,42 @@
-# limitc — a Limit-C compiler written in MoonBit
+# limitc — a C and C++ compiler written in MoonBit
 
-`limitc` is a C (and mixed C/C++) compiler driver written in pure MoonBit,
+`limitc` is a C and C++ compiler (including mixed C/C++ projects); its driver, C front end and optimiser are written in MoonBit,
 forked from [mbtcc](https://github.com/moonbitlang/mbtcc). Its C front end
 follows chibicc's design; it hands LLVM IR to the system **LLVM 19**
 (through FFI, never bundled) and adds whole-program, profile-driven and
 "restricted C" optimisations on top. Full documentation: [LIMITC.md](LIMITC.md).
 Licensing: [LICENSE](LICENSE) (Apache-2.0), [NOTICE](NOTICE),
 [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## C and C++ (mixed projects)
+
+limitc compiles C, C++, and projects that mix the two. Pass the files
+together; C++ is detected by extension (`.cpp .cc .cxx .C .c++`):
+
+```sh
+limitc main.c physics.cpp -o app
+```
+
+`clang++-19` is used only as the C++ *front end* (`-emit-llvm`, no LLVM
+passes). The C files go through limitc's own front end. All modules are
+then optimised together by limitc's pipeline (whole-program LTO, PGO,
+BOLT, `-Osuper`, …) and linked with the best available linker
+(mold, then lld, then gold, then the default).
+Requirement: `clang++-19` on `PATH`, needed only when C++ files are present.
+
+```sh
+limitc -O2     main.c physics.cpp -o app          # optimised, whole program
+limitc -Osuper main.c physics.cpp -o app          # + superoptimiser / extra search
+# profile-guided: build instrumented, run a training workload, rebuild
+limitc -O2 -fprofile-generate=prof main.c physics.cpp -o app-gen && ./app-gen
+limitc -O2 -fprofile-use=prof      main.c physics.cpp -o app
+# PGO + BOLT (limitc runs the training command; {} is the binary)
+limitc -O2 -fprofile-use=prof --bolt-train="{}" main.c physics.cpp -o app
+```
+
+(Every command above was run on 2026-11-27 with a C `main` calling an
+`extern "C"` C++ function that uses `std::vector`; all builds print the
+same result as `g++ -O2`.)
 
 ## How fast is it, honestly?
 
