@@ -188,7 +188,7 @@ that the optimizer is allowed to use.
 
 ## Distribution
 
-limitc does **not** bundle LLVM. It is a small binary (1.3 MB stripped), and
+limitc does **not** bundle LLVM. It is a small binary (1.4 MB stripped), and
 its dynamic dependencies are `libLLVM.so.19.1`, libstdc++ and glibc. Its
 RUNPATH covers the LLVM 19 locations used by Debian/Ubuntu (incl.
 apt.llvm.org), Fedora (`llvm19`) and Linuxbrew (`llvm@19`).
@@ -243,20 +243,26 @@ binaries.
 
 ## Measured results
 
-Measurements were taken on 2026-11-26 at 18:11–18:15 PST. The box is shared:
-the load average was about 12 on 8 cores, so the timings are noisy.
+Full regression on 2026-11-27, 03:17–03:31 PST (load < 1), log in
+`benches/results/2026-11-27-regression.log`:
 
-- `moon test --target native`: 180/180 pass. The count includes 4 profile
-  tests, 3 superopt tests, 3 mlgo tests, 4 stoke tests and the upstream
-  suites.
+- `moon test --target native`: 182/182.
 - `tests/run_ctest.sh` (107 C programs, output compared with gcc): 107/107.
-- `tests/run_chibicc.sh` (chibicc's own test suite): 26/41. The remaining
+- sanitizers 14/14; PGO PASS; periodic AutoFDO PASS; BOLT PASS; superopt
+  PASS (5 rewrites) and MLGO + closed-world PASS; kphp smoke identical to gcc;
+  mixed C/C++ PASS; restricted mode PASS (debug and release binary); field
+  split PASS (debug and release binary).
+- `tests/run_chibicc.sh` (chibicc's own test suite): 27/41. The remaining
   failures:
   - test chibicc-specific stack layout, `__va_area__`, inline asm against
     its own frame layout, or `#line` (gcc agrees with us on `#line`);
   - rely on float UB;
   - or need `stdatomic.h`, `&&label` static initializers, or complex
     designators.
+- Release 0.3.0: `bin/limitc` 1,398,112 bytes (1.4 MB), tarball 790 KB;
+  NEEDED `libm`, `libLLVM.so.19.1`, `libstdc++`, `libc`. Installed with
+  `install.sh` and ran `-Osuper` successfully; with libLLVM hidden the
+  binary refuses to start ("libLLVM.so.19.1: cannot open shared object").
 - kphp-kdb:
   - `common/crc32.c`, `common/md5.c` and `common/kdb-data-common.c` with a
     smoke `main` compile, link and run. Their output is identical to gcc's

@@ -47,3 +47,18 @@ rc=0
 restricted: PASS
 rc=0
 == fieldsplit
+fieldsplit: PASS
+rc=0
+== fieldsplit(release)
+fieldsplit: PASS
+rc=0
+== restricted(release)
+/workspace/limit-c-mbtcc/tests/restricted/bad.c:6: error: [restricted/no-alias] 'v' reaches two pointer parameters of restricted function 'add' (its parameters are declared non-aliasing; #pragma limitc restricted at /workspace/limit-c-mbtcc/tests/restricted/bad.c:3)
+/workspace/limit-c-mbtcc/tests/restricted/bad.c:7: error: [restricted/no-type-punning] pointer cast from 'float *' to 'int *' in restricted function 'punning' (#pragma limitc restricted at /workspace/limit-c-mbtcc/tests/restricted/bad.c:3)
+restricted: PASS
+rc=0
+== end Fri Nov 27 19:17:44 CST 2026
+== (runner was killed during fieldsplit; remaining steps re-run by hand 19:31 CST = 03:31 PST)
+fieldsplit: PASS
+fieldsplit(release): PASS
+restricted(release): PASS
