@@ -241,11 +241,11 @@ fn IRGen::cast_val(self : IRGen, v : String, from : CType, to : CType) -> String
     self.emit("\{r} = zext i1 \{c} to i8")
     return r
   }
-  if to.is_aggregate() || from.is_aggregate() && to.kind != TPtr {
+  if to.kind == TStruct || to.kind == TUnion || fk == TStruct || fk == TUnion {
     return v
   }
   let fptr = fk == TPtr || fk == TArray || fk == TFunc || fk == TVLA
-  let tptr = to.kind == TPtr || to.kind == TFunc || to.kind == TVLA
+  let tptr = to.kind == TPtr || to.kind == TFunc || to.kind == TVLA || to.kind == TArray
   if fptr && tptr {
     return v
   }
@@ -524,7 +524,8 @@ fn IRGen::expr(self : IRGen, n : Node) -> String {
       let end = self.fresh_label("cond.end")
       self.emit_term("br i1 \{c}, label %\{lt}, label %\{lf}")
       self.label(lt)
-      let agg = t.is_aggregate()
+      let agg = t.kind == TStruct || t.kind == TUnion
+      let t = if t.kind == TArray { pointer_to(t.elem()) } else { t }
       let v1 = if t.kind == TVoid {
         let _ = self.expr(n.then_.unwrap())
         ""

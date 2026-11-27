@@ -92,7 +92,7 @@ fn Parser::to_assign(self : Parser, binary : Node) -> Node {
   add_type(binary.r())
   let tok = binary.tok
   let l = binary.l()
-  if l.kind == NMember {
+  if l.kind == NMember && l.member.unwrap().is_bitfield {
     let tmp = self.new_tmp_var(pointer_to(l.l().t()), tok)
     let e1 = new_binary(NAssign, new_var_node(tmp, tok), new_unary(NAddr, l.l(), tok), tok)
     let m1 = new_unary(NMember, new_deref(new_var_node(tmp, tok), tok), tok)

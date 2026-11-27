@@ -240,7 +240,7 @@ fn soa_match(n : Node, params : Map[String, Obj]) -> (Obj, Member, Node?)? {
   if d.kind != NDeref {
     return None
   }
-  let p = d.l()
+  let p = strip_ptr_casts(d.l())
   match p.kind {
     NVar =>
       match p.obj {
@@ -248,7 +248,7 @@ fn soa_match(n : Node, params : Map[String, Obj]) -> (Obj, Member, Node?)? {
         None => ()
       }
     NAdd => {
-      let l = p.l()
+      let l = strip_ptr_casts(p.l())
       let r = p.r()
       if l.kind == NVar && r.kind == NMul {
         match l.obj {
@@ -337,4 +337,17 @@ pub fn soa_call_violations(globals : Array[Obj], soa : Array[String]) -> Array[D
     }
   }
   out
+}
+
+
+///|
+/// add_type wraps pointer operands in no-op casts to the same pointer type.
+fn strip_ptr_casts(n : Node) -> Node {
+  let mut e = n
+  while e.kind == NCast && e.t().kind == TPtr && e.l().t().kind == TPtr &&
+        e.t().elem().kind == e.l().t().elem().kind &&
+        e.t().elem().size == e.l().t().elem().size {
+    e = e.l()
+  }
+  e
 }

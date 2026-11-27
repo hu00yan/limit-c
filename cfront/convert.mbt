@@ -258,6 +258,11 @@ pub fn convert_tokens(toks : Array[Token]) -> Array[Token] {
       i += 1
       continue
     }
+    if t.kind == KIdent && t.text == "__extension__" {
+      // only suppresses pedantic warnings in GCC: drop it
+      i += 1
+      continue
+    }
     if t.kind == KIdent && keywords.contains(t.text) {
       let c = t.copy()
       c.kind = KKeyword

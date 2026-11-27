@@ -94,6 +94,20 @@ pub fn add_type(node : Node) -> Unit {
   match node.kind {
     NNum => node.ty = Some(ty_int())
     NAdd | NSub | NMul | NDiv | NMod | NBitAnd | NBitOr | NBitXor => {
+      let lt = node.l().t()
+      if (node.kind == NAdd || node.kind == NSub) &&
+        (lt.kind == TPtr || lt.kind == TArray || lt.kind == TVLA || lt.kind == TFunc) &&
+        node.r().t().is_integer() {
+        // pointer +/- byte offset (already scaled): keep operands as they are
+        node.ty = Some(
+          if lt.kind == TArray || lt.kind == TVLA {
+            pointer_to(lt.elem())
+          } else {
+            lt
+          },
+        )
+        return
+      }
       usual_arith_conv(node)
       node.ty = node.l().ty
     }

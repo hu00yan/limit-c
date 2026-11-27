@@ -272,7 +272,7 @@ fn Parser::function_def(self : Parser, basety : CType, attr : VarAttr) -> Unit {
   let asmname = self.asm_label()
   self.attributes(Some(attr), None)
   let f = self.declare_global(name, ty, ntok, attr, asmname)
-  if f.is_definition && f.body is Some(_) {
+  if f.is_definition && f.body is Some(_) && !f.is_gnu_inline_only {
     error_tok(ntok, "redefinition of '\{name}'")
   }
   f.is_function = true

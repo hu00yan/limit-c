@@ -344,6 +344,15 @@ pub fn gen_module(globals : Array[Obj], toplevel_asm : Array[String], opts : Gen
   for o in objs {
     g.by_llname[o.llname] = o
   }
+  // relocation targets must be declared even if only referenced from data
+  for o in objs {
+    for r in o.rels {
+      match g.by_llname.get(r.label) {
+        Some(t) => g.mutable_refs[t.llname] = t
+        None => ()
+      }
+    }
+  }
   if opts.const_globals {
     for o in never_written_globals(objs) {
       g.const_set[o.llname] = true
