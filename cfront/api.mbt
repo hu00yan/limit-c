@@ -44,7 +44,17 @@ pub fn parse_file(path : String, o : FrontendOptions) -> (Array[Obj], Array[Stri
   field_reorder.val = o.gen.field_reorder
   let toks = convert_tokens(pp.run(path))
   let p = Parser::new(toks)
+  if o.gen.restricted_file {
+    p.restricted = true
+    p.restricted_from = "profile [restricted].files"
+  }
   let globals = p.parse()
+  for g in globals {
+    if g.is_function && !g.is_restricted && o.gen.restricted_fns.contains(g.name) {
+      g.is_restricted = true
+      g.restricted_from = "profile [restricted].functions"
+    }
+  }
   (globals, p.toplevel_asm)
 }
 

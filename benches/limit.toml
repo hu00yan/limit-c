@@ -10,6 +10,7 @@ const-globals = "warn"          # never-written globals become constants
 
 [soa]
 structs = ["Agent"]
+abi = "params"                  # explicit opt-in: env_step's Agent* parameters become field arrays (C ABI change)
 
 [opt]
 level = 3

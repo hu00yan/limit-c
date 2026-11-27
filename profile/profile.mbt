@@ -37,6 +37,9 @@ pub struct Profile {
   mut mlgo_inliner : Level
   mut pgo_profile : String
   opt_flags : Map[String, Level] // opt.polly, opt.hot-cold-split, opt.fast-math, ...
+  mut restricted_files : Array[String] // [restricted].files globs: whole file is restricted C
+  mut restricted_functions : Array[String] // [restricted].functions
+  mut soa_abi : String // [soa].abi = "params": explicit opt-in to parameter SoA (changes the ABI)
 }
 
 ///|
@@ -69,6 +72,9 @@ pub fn Profile::default() -> Profile {
     mlgo_inliner: Off,
     pgo_profile: "",
     opt_flags: {},
+    restricted_files: [],
+    restricted_functions: [],
+    soa_abi: "",
   }
 }
 
@@ -118,6 +124,27 @@ pub fn Profile::parse(text : String) -> Profile raise ProfileError {
             })
           _ => raise ProfileError("soa.structs must be an array of strings")
         }
+      "restricted.files" | "restricted.functions" =>
+        match v {
+          TArr(xs) => {
+            let a = xs.map(x => match x {
+              TStr(s) => s
+              _ => ""
+            })
+            if k == "restricted.files" {
+              p.restricted_files = a
+            } else {
+              p.restricted_functions = a
+            }
+          }
+          _ => raise ProfileError("\{k} must be an array of strings")
+        }
+      "soa.abi" =>
+        match v {
+          TStr("params") => p.soa_abi = "params"
+          TStr("internal") => p.soa_abi = ""
+          _ => raise ProfileError("soa.abi must be \"internal\" or \"params\"")
+        }
       "opt.level" =>
         match v {
           TInt(i) => p.opt_level = i
@@ -151,6 +178,13 @@ pub fn Profile::parse(text : String) -> Profile raise ProfileError {
   }
   if p.level("soa") != Off && p.soa_structs.length() == 0 {
     raise ProfileError("rules.soa is enabled but soa.structs is empty (SoA is per-struct opt-in)")
+  }
+  if p.level("soa") != Off && p.soa_abi != "params" {
+    raise ProfileError(
+      "rules.soa turns `struct S *p` parameters into per-field arrays, which changes the C ABI of those functions; " +
+      "set [soa] abi = \"params\" to opt in (every caller must pass field arrays). " +
+      "Internal static arrays of structs in restricted code get SoA without changing any ABI.",
+    )
   }
   p
 }
@@ -230,4 +264,38 @@ pub fn Profile::lint(self : Profile, globals : Array[@cfront.Obj], g : @cfront.G
     }
   }
   errors
+}
+
+///|
+/// Simple glob: `*` matches any run of characters (including `/`). A pattern
+/// without `/` is matched against the basename too.
+pub fn glob_match(pat : String, path : String) -> Bool {
+  fn go(p : Array[Char], i : Int, s : Array[Char], j : Int) -> Bool {
+    if i == p.length() {
+      return j == s.length()
+    }
+    if p[i] == '*' {
+      for k = j; k <= s.length(); k = k + 1 {
+        if go(p, i + 1, s, k) {
+          return true
+        }
+      }
+      return false
+    }
+    j < s.length() && (p[i] == '?' || p[i] == s[j]) && go(p, i + 1, s, j + 1)
+  }
+  let base = match path.rev_find("/") {
+    Some(i) => path.view(start_offset=i + 1).to_string()
+    None => path
+  }
+  let pc = pat.to_array()
+  go(pc, 0, path.to_array(), 0) || go(pc, 0, base.to_array(), 0) ||
+  go(["*", "/"].map(x => x.to_array()[0]) + pc, 0, path.to_array(), 0)
+}
+
+///|
+/// Configure restricted mode for one input file.
+pub fn Profile::apply_restricted(self : Profile, g : @cfront.GenOptions, file : String) -> Unit {
+  g.restricted_file = self.restricted_files.iter().any(p => glob_match(p, file))
+  g.restricted_fns = self.restricted_functions
 }

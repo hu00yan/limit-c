@@ -140,6 +140,8 @@ pub struct Obj {
   mut no_alias_params : Bool
   mut is_const_data : Bool
   mut is_gnu_inline_only : Bool
+  mut is_restricted : Bool // restricted C (pragma / profile): checked + optimised harder
+  mut restricted_from : String // why: "pragma at f.c:3" / "profile"
 }
 
 ///|
@@ -182,6 +184,8 @@ pub fn new_obj(name : String, ty : CType, tok : Token) -> Obj {
     is_referenced: false,
     no_alias_params: false,
     is_const_data: false,
+    is_restricted: false,
+    restricted_from: "",
     is_gnu_inline_only: false,
   }
 }

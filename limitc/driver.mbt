@@ -367,8 +367,22 @@ fn Driver::module_for(
     return m
   }
   let fo = d.frontend_opts(prof)
+  prof.apply_restricted(fo.gen, f)
   let (globals, asm) = @cfront.parse_file(f, fo)
   timed(d, "parse \{f}", t0)
+  let rdiags = @cfront.lint_restricted(globals)
+  for rd in rdiags {
+    @cfront.eprint(rd.render("error") + "\n")
+  }
+  if rdiags.length() > 0 {
+    raise @llvm.LLVMError("\{f}: \{rdiags.length()} restricted-mode violation(s)")
+  }
+  if d.verbose {
+    let nr = globals.filter(g => g.is_function && g.is_restricted).length()
+    if nr > 0 {
+      @cfront.eprint("[limitc] restricted: \{nr} function(s) in \{f}\n")
+    }
+  }
   let nerr = prof.lint(globals, fo.gen)
   if nerr > 0 {
     raise @llvm.LLVMError("\{f}: \{nerr} profile error(s) (profile '\{prof.name}')")

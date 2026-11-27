@@ -70,6 +70,9 @@ fn Parser::compound_stmt(self : Parser) -> Node {
       self.pack = self.next().ival.to_int()
       continue
     }
+    if self.eq("__lc_pragma_restrict") {
+      error_tok(self.tok(), "#pragma limitc restricted must be at file scope (between functions)")
+    }
     if self.eq("_Static_assert") {
       self.static_assert()
       continue

@@ -17,6 +17,9 @@ pub(all) struct GenOptions {
   mut ubsan : Bool // -fsanitize=undefined: overflow / div / shift checks
   mut ubsan_abort : Bool // -fno-sanitize-recover
   mut comp_dir : String
+  mut restricted_file : Bool // profile [restricted].files matched this file
+  mut restricted_fns : Array[String] // profile [restricted].functions
+  mut restricted_soa : Bool // SoA for internal arrays used only by restricted code
 }
 
 ///|
@@ -36,6 +39,9 @@ pub fn GenOptions::default() -> GenOptions {
     ubsan: false,
     ubsan_abort: false,
     comp_dir: ".",
+    restricted_file: false,
+    restricted_fns: [],
+    restricted_soa: true,
   }
 }
 
@@ -62,6 +68,8 @@ struct IRGen {
   soa_params : Map[String, Obj]
   soa_slots : Map[String, String] // "param.llname/field" -> alloca
   const_set : Map[String, Bool]
+  mut gsoa : Map[String, GSoa] // restricted-mode SoA arrays
+  mut any_restricted : Bool
   // debug line info
   mut cur_line : Int
   mut cur_col : Int
@@ -99,6 +107,8 @@ fn IRGen::new(opts : GenOptions) -> IRGen {
     soa_params: {},
     soa_slots: {},
     const_set: {},
+    gsoa: {},
+    any_restricted: false,
     cur_line: 0,
     cur_col: 0,
     cur_sp: -1,

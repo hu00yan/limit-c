@@ -1399,6 +1399,15 @@ fn PP::directive(self : PP, hash : Token) -> Unit {
         self.once[d.file.name] = true
       } else if line.length() > 0 && line[0].text == "pack" {
         self.handle_pack(line, d)
+      } else if line.length() > 1 && line[0].text == "limitc" &&
+        (line[1].text == "restricted" || line[1].text == "unrestricted") {
+        // #pragma limitc restricted | unrestricted  (region of restricted C)
+        let t = d.copy()
+        t.kind = KIdent
+        t.text = "__lc_pragma_restrict"
+        t.ival = if line[1].text == "restricted" { 1L } else { 0L }
+        t.at_bol = false
+        self.out.push(t)
       }
     }
     "error" => {

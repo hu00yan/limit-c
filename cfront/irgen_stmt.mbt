@@ -269,7 +269,7 @@ fn IRGen::function(self : IRGen, f : Obj) -> Unit {
     }
     match c {
       ADirect => {
-        let restrict = t.kind == TPtr && (t.is_restrict || self.opts.implicit_restrict)
+        let restrict = t.kind == TPtr && (t.is_restrict || self.opts.implicit_restrict || f.is_restricted)
         let na = if restrict { " noalias" } else { "" }
         ps.push("\{t.llty()}\{ext_attr(t)}\{na} %a\{i}")
         prologue.write_string("  store \{t.llty()} %a\{i}, ptr \{slot}, align \{t.align.max(1)}\n")
@@ -382,9 +382,16 @@ pub fn gen_module(globals : Array[Obj], toplevel_asm : Array[String], opts : Gen
     }
   }
   if opts.const_globals {
+    // only internal globals: another TU (C or C++) may write an exported one
     for o in never_written_globals(objs) {
-      g.const_set[o.llname] = true
+      if o.is_static {
+        g.const_set[o.llname] = true
+      }
     }
+  }
+  g.any_restricted = objs.iter().any(o => o.is_function && o.is_restricted)
+  if g.any_restricted && opts.restricted_soa {
+    g.gsoa = gsoa_candidates(objs)
   }
   g.out.write_string("; ModuleID = '\{opts.module_name}'\n")
   g.out.write_string(
@@ -431,7 +438,9 @@ pub fn gen_module(globals : Array[Obj], toplevel_asm : Array[String], opts : Gen
     if !o.is_definition && !g.mutable_refs.contains(o.llname) {
       continue
     }
-    if o.alias_of != "" || o.is_definition || g.mutable_refs.contains(o.llname) {
+    if g.gsoa.get(o.llname) is Some(c) {
+      g.emit_gsoa(c)
+    } else if o.alias_of != "" || o.is_definition || g.mutable_refs.contains(o.llname) {
       g.emit_global(o)
     }
     if o.is_used && o.is_static {
@@ -483,7 +492,7 @@ pub fn gen_module(globals : Array[Obj], toplevel_asm : Array[String], opts : Gen
   g.out.write_string(
     "\nattributes #0 = { nounwind uwtable \"frame-pointer\"=\"none\" }\nattributes #1 = { returns_twice }\n",
   )
-  if opts.strict_aliasing {
+  if opts.strict_aliasing || g.any_restricted {
     g.out.write_string(
       (
         #|
@@ -519,4 +528,31 @@ pub fn gen_module(globals : Array[Obj], toplevel_asm : Array[String], opts : Gen
     g.out.write_string(g.md.to_string())
   }
   g.out.to_string()
+}
+
+///|
+/// Emit an internal array of structs as one array per scalar leaf.
+fn IRGen::emit_gsoa(self : IRGen, c : GSoa) -> Unit {
+  let o = c.obj
+  for leaf in c.leaves {
+    let (off, t) = leaf
+    let sz = t.size
+    let total = sz * c.n
+    let init = if !o.has_init || o.init_data.length() == 0 || all_zero(o.init_data) {
+      "zeroinitializer"
+    } else {
+      let b : Array[Byte] = Array::make(total, b'\x00')
+      for i in 0..<c.n {
+        for k in 0..<sz {
+          let src = i * c.stride + off + k
+          if src < o.init_data.length() {
+            b[i * sz + k] = o.init_data[src]
+          }
+        }
+      }
+      escape_bytes(Bytes::from_array(b), 0, total)
+    }
+    let name = "@" + quote_name(o.llname + ".soa." + off.to_string())
+    self.out.write_string("\{name} = internal global [\{total} x i8] \{init}, align 64\n")
+  }
 }

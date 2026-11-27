@@ -278,6 +278,10 @@ fn Parser::function_def(self : Parser, basety : CType, attr : VarAttr) -> Unit {
   f.is_function = true
   f.is_definition = true
   f.ty = ty
+  if self.restricted {
+    f.is_restricted = true
+    f.restricted_from = self.restricted_from
+  }
   // gnu89: "extern inline" is an inline-only definition (no symbol)
   f.is_gnu_inline_only = attr.is_inline && attr.is_extern
   self.current_fn = Some(f)
@@ -417,6 +421,12 @@ pub fn Parser::parse(self : Parser) -> Array[Obj] {
   while self.tok().kind != KEOF {
     if self.eq("__lc_pragma_pack") {
       self.pack = self.next().ival.to_int()
+      continue
+    }
+    if self.eq("__lc_pragma_restrict") {
+      let t = self.next()
+      self.restricted = t.ival == 1L
+      self.restricted_from = "#pragma limitc restricted at \{t.loc()}"
       continue
     }
     if self.consume(";") {

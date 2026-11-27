@@ -46,7 +46,7 @@ fn IRGen::load(self : IRGen, addr : String, ty : CType, align : Int, lv? : Node)
 /// Scalar type-based alias tag (clang-compatible type names). Accesses that
 /// go through a union member get no tag (type punning via unions is allowed).
 fn IRGen::tbaa(self : IRGen, ty : CType, lv : Node?) -> String {
-  if !self.opts.strict_aliasing {
+  if !self.opts.strict_aliasing && !self.cur_restricted() {
     return ""
   }
   let n = match lv {
@@ -120,6 +120,24 @@ fn IRGen::addr(self : IRGen, n : Node) -> String {
     NVlaPtr => self.var_addr(n.obj.unwrap())
     NDeref => self.expr(n.l())
     NMember => {
+      if self.gsoa.length() > 0 {
+        match gsoa_match(n, self.gsoa) {
+          Some((c, off, idx)) => {
+            let (_, lt) = c.leaves.filter(l => l.0 == off)[0]
+            let base = "@" + quote_name(c.obj.llname + ".soa." + off.to_string())
+            match idx {
+              None => return base
+              Some(ix) => {
+                let iv = self.cast_val(self.expr(ix), ix.t(), ty_long())
+                let o = self.fresh()
+                self.emit("\{o} = mul nsw i64 \{iv}, \{lt.size}")
+                return self.gep(base, o)
+              }
+            }
+          }
+          None => ()
+        }
+      }
       if self.soa_params.length() > 0 {
         match soa_match(n, self.soa_params) {
           Some((o, m, idx)) => {
@@ -159,6 +177,14 @@ fn IRGen::addr(self : IRGen, n : Node) -> String {
       error_tok(n.tok, "not an lvalue")
       "null"
     }
+  }
+}
+
+///|
+fn IRGen::cur_restricted(self : IRGen) -> Bool {
+  match self.cur_fn {
+    Some(f) => f.is_restricted
+    None => false
   }
 }
 

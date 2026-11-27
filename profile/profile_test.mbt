@@ -19,6 +19,7 @@ test "parse levels and soa structs" {
       #|arena-only = "off"
       #|[soa]
       #|structs = ["Agent", "Particle"]
+      #|abi = "params"
       #|[opt]
       #|level = 3
     ),
@@ -51,4 +52,26 @@ test "soa without structs is rejected" {
     _ => false
   }
   assert_false(ok)
+}
+
+///|
+test "parameter soa needs explicit abi opt-in" {
+  let ok = try {
+    let _ = Profile::parse("[rules]\nsoa = \"error\"\n[soa]\nstructs = [\"A\"]\n")
+    true
+  } catch {
+    _ => false
+  }
+  assert_false(ok)
+}
+
+///|
+test "restricted files and globs" {
+  let p = Profile::parse(
+    "[restricted]\nfiles = [\"kernels/*.c\", \"hot.c\"]\nfunctions = [\"step\"]\n",
+  )
+  assert_eq(p.restricted_functions, ["step"])
+  assert_true(glob_match("kernels/*.c", "src/kernels/a.c"))
+  assert_true(glob_match("hot.c", "/x/y/hot.c"))
+  assert_false(glob_match("hot.c", "/x/y/cold.c"))
 }

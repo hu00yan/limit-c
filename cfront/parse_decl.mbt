@@ -81,6 +81,8 @@ pub struct Parser {
   mut cont_label : String
   mut current_switch : Node?
   mut pack : Int
+  mut restricted : Bool
+  mut restricted_from : String
   mut unique : Int
   mut builtin_alloca : Obj?
   mut fn_name_obj : Obj?
@@ -101,6 +103,8 @@ pub fn Parser::new(toks : Array[Token]) -> Parser {
     brk_label: "",
     cont_label: "",
     current_switch: None,
+    restricted: false,
+    restricted_from: "",
     pack: 0,
     unique: 0,
     builtin_alloca: None,
