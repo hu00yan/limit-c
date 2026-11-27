@@ -94,7 +94,38 @@ pub fn new_type(kind : TyKind, size : Int, align : Int) -> CType {
 ///|
 pub fn CType::copy(self : CType) -> CType {
   ty_uid.val += 1
-  { ..self, origin: Some(self), uid: ty_uid.val }
+  let c = { ..self, origin: Some(self), uid: ty_uid.val }
+  if (self.kind == TStruct || self.kind == TUnion) && self.size < 0 {
+    incomplete_copies.push(c)
+  }
+  c
+}
+
+///|
+/// Qualified copies (e.g. `const struct S`) taken while S was incomplete;
+/// completed together with S.
+let incomplete_copies : Array[CType] = []
+
+///|
+fn complete_copies_of(t : CType) -> Unit {
+  for c in incomplete_copies {
+    if c.size >= 0 {
+      continue
+    }
+    let mut o = c.origin
+    while o is Some(x) {
+      if physical_equal(x, t) {
+        c.kind = t.kind
+        c.size = t.size
+        c.align = t.align
+        c.members = t.members
+        c.is_flexible = t.is_flexible
+        c.is_packed = t.is_packed
+        break
+      }
+      o = x.origin
+    }
+  }
 }
 
 ///|

@@ -188,7 +188,12 @@ fn ev(node : Node, allow_label : Bool) -> (Int64, String?)? {
       }
     }
     NAddr => if allow_label { ev_rval(node.l()) } else { None }
-    NLabelVal => None
+    NLabelVal =>
+      if allow_label {
+        Some((0L, Some("\u{1}BA\{node.ival}")))
+      } else {
+        None
+      }
     NMember =>
       if allow_label && node.t().kind == TArray {
         ev_rval(node)
@@ -360,3 +365,8 @@ fn Parser::const_expr(self : Parser) -> Int64 {
   add_type(n)
   self.eval(n)
 }
+
+///|
+/// `&&label` values used in static initializers: (function llname, node).
+/// The node's unique_label is resolved when its function finishes parsing.
+let label_vals : Array[(String, Node)] = []

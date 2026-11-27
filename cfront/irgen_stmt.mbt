@@ -192,6 +192,11 @@ fn IRGen::function(self : IRGen, f : Obj) -> Unit {
   self.cur_fn = Some(f)
   self.cur_block = "body"
   self.label_addr_taken = []
+  for lv in label_vals {
+    if lv.0 == f.llname {
+      self.label_addr_taken.push(lv.1.unique_label)
+    }
+  }
   self.local_names.clear()
   self.sret = ""
   let fty = f.ty

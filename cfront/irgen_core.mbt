@@ -598,9 +598,14 @@ fn IRGen::global_init(self : IRGen, o : Obj) -> (String, String) {
       tys.push("[\{r.offset - pos} x i8]")
       vals.push("[\{r.offset - pos} x i8] " + escape_bytes(o.init_data, pos, r.offset))
     }
-    let target = match self.by_llname.get(r.label) {
-      Some(t) => self.gname(t)
-      None => "@" + quote_name(r.label)
+    let target = if r.label.has_prefix("\u{1}BA") {
+      let (fname, node) = label_vals[(try! @string.parse_int(r.label.view(start_offset=3)))]
+      "blockaddress(@\{quote_name(fname)}, %\{node.unique_label})"
+    } else {
+      match self.by_llname.get(r.label) {
+        Some(t) => self.gname(t)
+        None => "@" + quote_name(r.label)
+      }
     }
     if r.addend == 0L {
       vals.push("ptr " + target)

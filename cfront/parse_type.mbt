@@ -600,6 +600,7 @@ fn Parser::struct_union_decl(self : Parser, kind : TyKind) -> CType {
         old.members = ty.members
         old.is_flexible = ty.is_flexible
         old.is_packed = ty.is_packed
+        complete_copies_of(old)
         return old
       }
       None => self.push_tag(tag, ty)

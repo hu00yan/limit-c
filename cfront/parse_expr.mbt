@@ -414,6 +414,13 @@ fn Parser::unary(self : Parser) -> Node {
         let node = new_node(NLabelVal, tok)
         node.label = self.next().text
         self.gotos.push(node)
+        match self.current_fn {
+          Some(f) => {
+            node.ival = label_vals.length().to_int64()
+            label_vals.push((f.llname, node))
+          }
+          None => ()
+        }
         return node
       }
       _ => ()
