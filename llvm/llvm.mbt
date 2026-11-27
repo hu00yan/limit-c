@@ -361,3 +361,22 @@ pub fn Module::run_passes_ex(
     raise LLVMError("passes '\{pipeline}': \{last_error()}")
   }
 }
+
+///|
+#borrow(path)
+extern "C" fn lc_tm_bbsections(tm : TargetMachine, addrmap : Int, mode : Int, path : Bytes) -> Int = "lc_tm_bbsections"
+
+///|
+/// Propeller codegen options. `sections`: "" (none), "all", or a cluster
+/// profile path (basic-block sections list). `addr_map` emits
+/// SHT_LLVM_BB_ADDR_MAP for profile conversion.
+pub fn TargetMachine::set_bb_sections(
+  self : TargetMachine,
+  addr_map~ : Bool,
+  sections~ : String,
+) -> Unit raise LLVMError {
+  let mode = if sections == "" { 0 } else if sections == "all" { 1 } else { 2 }
+  if lc_tm_bbsections(self, if addr_map { 1 } else { 0 }, mode, cstr(sections)) != 0 {
+    raise LLVMError("basic block sections: \{last_error()}")
+  }
+}

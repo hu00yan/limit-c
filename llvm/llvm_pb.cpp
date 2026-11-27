@@ -112,3 +112,31 @@ extern "C" int lc_profdata_merge_cpp(const char *inputs, const char *out) {
   if (auto E = W.write(OS)) { lc_pb_err = llvm::toString(std::move(E)); return 1; }
   return 0;
 }
+
+// ---- Propeller: basic block sections / address map ------------------------
+#include <llvm/Support/MemoryBuffer.h>
+// mode: 0 none, 1 all, 2 list (path = cluster profile, create_llvm_prof's
+// cc_profile.txt). addrmap: emit SHT_LLVM_BB_ADDR_MAP (what a profile
+// converter needs to map LBR samples back to machine basic blocks).
+extern "C" int lc_tm_bbsections_cpp(LLVMTargetMachineRef TMR, int addrmap, int mode, const char *path) {
+  TargetMachine *TM = reinterpret_cast<TargetMachine *>(TMR);
+  TM->Options.BBAddrMap = addrmap ? 1 : 0;
+  if (mode == 0) {
+    TM->Options.BBSections = BasicBlockSection::None;
+    return 0;
+  }
+  TM->Options.FunctionSections = 1;
+  TM->Options.UniqueBasicBlockSectionNames = 1;
+  if (mode == 1) {
+    TM->Options.BBSections = BasicBlockSection::All;
+    return 0;
+  }
+  auto B = MemoryBuffer::getFile(path);
+  if (!B) {
+    lc_pb_err = std::string("cannot read ") + path + ": " + B.getError().message();
+    return 1;
+  }
+  TM->Options.BBSections = BasicBlockSection::List;
+  TM->Options.BBSectionsFuncListBuf = std::shared_ptr<MemoryBuffer>(std::move(*B));
+  return 0;
+}

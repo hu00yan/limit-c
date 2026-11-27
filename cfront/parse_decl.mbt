@@ -30,6 +30,7 @@ pub struct VarAttr {
   mut destructor : Bool
   mut used : Bool
   mut noreturn : Bool
+  fn_attrs : Array[String] // LLVM function attributes (noinline, alwaysinline, cold, hot)
   mut mode : Int
   mut vector_size : Int
 }
@@ -51,6 +52,7 @@ fn new_attr() -> VarAttr {
     destructor: false,
     used: false,
     noreturn: false,
+    fn_attrs: [],
     mode: 0,
     vector_size: 0,
   }
@@ -389,6 +391,10 @@ fn Parser::apply_attribute(
         "destructor" => a.destructor = true
         "used" => a.used = true
         "noreturn" => a.noreturn = true
+        "noinline" | "noipa" | "noclone" => if !a.fn_attrs.contains("noinline") { a.fn_attrs.push("noinline") }
+        "always_inline" => if !a.fn_attrs.contains("alwaysinline") { a.fn_attrs.push("alwaysinline") }
+        "cold" => if !a.fn_attrs.contains("cold") { a.fn_attrs.push("cold") }
+        "hot" => if !a.fn_attrs.contains("hot") { a.fn_attrs.push("hot") }
         _ => ()
       }
     None => ()

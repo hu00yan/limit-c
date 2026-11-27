@@ -316,7 +316,13 @@ fn IRGen::function(self : IRGen, f : Obj) -> Unit {
   if f.is_noreturn {
     attrs = attrs + " noreturn"
   }
-  if f.is_inline {
+  let noinl = f.fn_attrs.contains("noinline")
+  for a in f.fn_attrs {
+    if a != "alwaysinline" || !noinl {
+      attrs = attrs + " " + a
+    }
+  }
+  if f.is_inline && !noinl && !f.fn_attrs.contains("alwaysinline") {
     attrs = attrs + " inlinehint"
   }
   let sec = if f.section != "" { " section \"\{f.section}\"" } else { "" }

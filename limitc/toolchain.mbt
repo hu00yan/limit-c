@@ -22,6 +22,9 @@ pub(all) struct Ext {
   mut fast_math : Bool
   mut fp_contract : Bool
   mut cl : Array[String]
+  mut bb_addr_map : Bool // -fbasic-block-address-map (Propeller profiling build)
+  mut bb_sections : String // "" | "all" | cluster profile path (Propeller cc_profile)
+  mut symbol_order : String // Propeller ld_profile / symbol ordering file
 }
 
 ///|
@@ -44,6 +47,9 @@ fn Ext::new() -> Ext {
     fast_math: false,
     fp_contract: false,
     cl: [],
+    bb_addr_map: false,
+    bb_sections: "",
+    symbol_order: "",
   }
 }
 
@@ -92,8 +98,42 @@ fn Ext::parse(x : Ext, a : String) -> Bool {
     x.split_machine_fns = true
   } else if a == "--mlgo-regalloc" {
     // The regalloc eviction advisor lives inside LLVM's register allocator;
-    // it can only run from an LLVM built with the model (AOT) or TFLite.
-    @cfront.eprint("limitc: --mlgo-regalloc needs an LLVM built with LLVM_HAVE_TFLITE or the AOT model; system libLLVM-19 has neither, ignoring\n")
+    // it only exists in an LLVM built with the AOT model (or TFLite). With the
+    // stock libLLVM, LLVM itself warns and keeps the default advisor. See
+    // README "MLGO register allocation".
+    x.regalloc_ml = true
+  } else if a == "-fbasic-block-address-map" || a == "--propeller-labels" {
+    x.bb_addr_map = true
+  } else if a == "-fno-basic-block-address-map" {
+    x.bb_addr_map = false
+  } else if a.has_prefix("-fbasic-block-sections=") {
+    let v = a.view(start_offset=23).to_string()
+    if v == "none" {
+      x.bb_sections = ""
+    } else if v == "all" {
+      x.bb_sections = "all"
+    } else if v == "labels" {
+      x.bb_addr_map = true
+    } else if v.has_prefix("list=") {
+      x.bb_sections = v.view(start_offset=5).to_string()
+    } else {
+      @cfront.die("-fbasic-block-sections: expected none|all|labels|list=FILE")
+    }
+  } else if a.has_prefix("--propeller-profile=") {
+    // create_llvm_prof --format=propeller --out=DIR/cc_profile.txt
+    //   --propeller_symorder=DIR/ld_profile.txt
+    let v = a.view(start_offset=20).to_string()
+    let (cc, ld) = if @fs.path_exists(v + "/cc_profile.txt") {
+      (v + "/cc_profile.txt", v + "/ld_profile.txt")
+    } else {
+      (v, "")
+    }
+    x.bb_sections = cc
+    if ld != "" && @fs.path_exists(ld) {
+      x.symbol_order = ld
+    }
+  } else if a.has_prefix("--symbol-ordering-file=") {
+    x.symbol_order = a.view(start_offset=23).to_string()
   } else if a == "--polly" {
     x.polly = true
   } else if a == "-ffast-math" {
@@ -212,6 +252,9 @@ fn Ext::cl_options(x : Ext) -> Array[String] {
   if x.split_machine_fns {
     o.push("-split-machine-functions")
   }
+  if x.regalloc_ml {
+    o.push("-regalloc-enable-advisor=release")
+  }
   if x.polly {
     o.push("-polly")
     o.push("-polly-vectorizer=stripmine")
@@ -304,7 +347,8 @@ fn Ext::linker_flag(x : Ext) -> String {
     return "-fuse-ld=" + x.fuse_ld
   }
   // BOLT cannot disassemble mold's PLT layout; fall back to lld/bfd there.
-  if x.bolt != "" {
+  // Propeller's symbol ordering needs lld (--symbol-ordering-file).
+  if x.bolt != "" || x.symbol_order != "" || x.bb_sections != "" {
     return if first_existing(["/usr/bin/ld.lld"]) is Some(_) { "-fuse-ld=lld" } else { "" }
   }
   if first_existing(["/usr/bin/mold", "/usr/local/bin/mold", limitc_root() + "/libexec/mold"]) is Some(p) {
@@ -336,6 +380,14 @@ fn Ext::link_args(x : Ext, any_cxx : Bool) -> Array[String] {
   if lf != "" {
     r.push(lf)
   }
+  if x.symbol_order != "" {
+    if lf != "-fuse-ld=lld" {
+      @cfront.die("--propeller-profile/--symbol-ordering-file needs lld (install lld-19)")
+    }
+    r.push("-Wl,--symbol-ordering-file=" + x.symbol_order)
+    r.push("-Wl,--no-warn-symbol-ordering")
+  }
+
   let mut san = false
   if x.sanitize.contains("address") {
     for s in rt_archive("asan_static", false) {
@@ -421,16 +473,25 @@ fn run_cmd(d : Driver, cmd : String) -> Int {
 /// Run llvm-bolt; when BOLT rejects a function (e.g. computed-goto tables
 /// referenced from data), add it to -skip-funcs and retry.
 fn bolt_run(d : Driver, args : String) -> Bool {
+  bolt_run_v(d.verbose, args)
+}
+
+///|
+fn bolt_run_v(verbose : Bool, args : String) -> Bool {
   let bolt = llvm_bindir() + "/llvm-bolt"
   let skip : Array[String] = []
   for _ in 0..<8 {
     let log = "/tmp/limitc-bolt-\{@llvm.now_ns()}.log"
     let sk = if skip.length() > 0 { " -skip-funcs=" + skip.join(",") } else { "" }
-    let rc = run_cmd(d, "\{bolt} \{args}\{sk} > \{log} 2>&1")
+    let cmd = "\{bolt} \{args}\{sk} > \{log} 2>&1"
+    if verbose {
+      @cfront.eprint("[limitc] $ \{cmd}\n")
+    }
+    let rc = @llvm.system(cmd)
     let text = @fs.read_file_to_string(log) catch { _ => "" }
     let _ = @llvm.system("rm -f " + log)
     if rc == 0 {
-      if d.verbose && skip.length() > 0 {
+      if verbose && skip.length() > 0 {
         @cfront.eprint("[limitc] bolt: skipped \{skip.join(",")}\n")
       }
       return true

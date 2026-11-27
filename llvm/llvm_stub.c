@@ -221,6 +221,13 @@ MOONBIT_FFI_EXPORT int lc_profdata_merge(moonbit_bytes_t inputs, moonbit_bytes_t
   return r;
 }
 
+extern int lc_tm_bbsections_cpp(LLVMTargetMachineRef, int, int, const char *);
+MOONBIT_FFI_EXPORT int lc_tm_bbsections(LLVMTargetMachineRef tm, int addrmap, int mode, moonbit_bytes_t path) {
+  int r = lc_tm_bbsections_cpp(tm, addrmap, mode, (const char *)path);
+  if (r) set_err(LLVMCreateMessage(lc_pb_last_error()));
+  return r;
+}
+
 /* Directory of the libLLVM that is actually loaded (for finding the matching
    llvm tools and compiler-rt of the system LLVM install). */
 #include <dlfcn.h>

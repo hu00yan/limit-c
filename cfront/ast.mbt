@@ -125,6 +125,7 @@ pub struct Obj {
   mut is_destructor : Bool
   mut is_used : Bool
   mut is_noreturn : Bool
+  fn_attrs : Array[String]
   mut has_init : Bool
   mut init_data : Bytes
   mut rels : Array[Relocation]
@@ -170,6 +171,7 @@ pub fn new_obj(name : String, ty : CType, tok : Token) -> Obj {
     is_destructor: false,
     is_used: false,
     is_noreturn: false,
+    fn_attrs: [],
     has_init: false,
     init_data: b"",
     rels: [],

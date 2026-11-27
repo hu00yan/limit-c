@@ -631,6 +631,14 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
   d.x.prepare_profiles(d)
   @llvm.set_cl_options(d.x.cl_options())
   let tm = @llvm.TargetMachine::host(opt=d.opt.min(3), cpu=d.cpu, features=if d.cpu == "native" { "native" } else { "" }, pic=d.pic)
+  if d.x.bb_addr_map || d.x.bb_sections != "" {
+    if d.x.bolt != "" {
+      @cfront.die("Propeller (basic block sections) and BOLT are alternatives; use one")
+    }
+    tm.set_bb_sections(addr_map=d.x.bb_addr_map, sections=d.x.bb_sections)
+    // MFS and block sections both cut functions; Propeller's clusters win
+    d.x.split_machine_fns = false
+  }
   let ctx = @llvm.Context::new()
   if d.mode == "c" || d.mode == "S" {
     for f in d.inputs {
@@ -727,6 +735,14 @@ fn main {
   let args = @env.args()
   if args.length() > 1 && args[1] == "--perf2prof" {
     perf2prof(args)
+    return
+  }
+  if args.length() > 1 && args[1] == "--propeller-convert" {
+    propeller_convert(args)
+    return
+  }
+  if args.iter().any(a => a.has_prefix("--propeller-train=")) {
+    propeller_train(args)
     return
   }
   let d = parse_args(args)

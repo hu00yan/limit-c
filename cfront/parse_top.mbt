@@ -209,6 +209,11 @@ fn Parser::declare_global(
   if attr.noreturn {
     v.is_noreturn = true
   }
+  for a in attr.fn_attrs {
+    if !v.fn_attrs.contains(a) {
+      v.fn_attrs.push(a)
+    }
+  }
   if attr.is_tls {
     v.is_tls = true
   }
