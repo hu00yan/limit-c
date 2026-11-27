@@ -4,7 +4,7 @@ target/
 .moonagent
 *.ll
 IR.mbti
-llvm_*
+/llvm_*
 tmp/
 smith_test/
 Agents2.md
