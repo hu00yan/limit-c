@@ -22,6 +22,9 @@ struct Driver {
   mut lang : String
   mut common : Bool
   mut wrapv : Bool
+  mut superopt : Bool
+  mut mlgo : Bool
+  mut closed_world : Bool
   mut pic : Bool
   mut cpu : String
 }
@@ -39,6 +42,9 @@ fn usage() -> Unit {
       #|  --passes PIPELINE    override the LLVM pass pipeline
       #|  --no-lto             per-file optimisation when linking
       #|  -march=CPU           default: native
+      #|  --mlgo               MLGO inlining policy (official model, MoonBit TFLite)
+      #|  --superopt           z3-verified integer superoptimizer (MoonBit + z3 FFI)
+      #|  --closed-world       internalize everything but main (whole-program)
       #|  -v                   timings
     ),
   )
@@ -97,6 +103,9 @@ fn parse_args(args : Array[String]) -> Driver {
     lang: "",
     common: true,
     wrapv: false,
+    superopt: false,
+    mlgo: false,
+    closed_world: false,
     pic: true,
     cpu: "native",
   }
@@ -124,6 +133,9 @@ fn parse_args(args : Array[String]) -> Driver {
       "--emit-llvm" | "-emit-llvm" => d.emit_llvm = true
       "-v" => d.verbose = true
       "--no-lto" => d.lto = false
+      "--superopt" => d.superopt = true
+      "--mlgo" => d.mlgo = true
+      "--closed-world" => d.closed_world = true
       "-o" => {
         d.output = take(i)
         i += 1
@@ -337,12 +349,79 @@ fn Driver::module_for(
 }
 
 ///|
-fn Driver::optimize(d : Driver, m : @llvm.Module, tm : @llvm.TargetMachine) -> Unit raise @llvm.LLVMError {
-  let t0 = @llvm.now_ns()
+fn mlgo_model_path() -> String {
+  match @env.get_env_var("LIMITC_MLGO_MODEL") {
+    Some(p) => p
+    None => {
+      let root = match @env.get_env_var("LIMITC_ROOT") {
+        Some(r) => r
+        None => "/workspace/limit-c-mbtcc"
+      }
+      root + "/third_party/mlgo/inlining-Oz-v1.2/model.tflite"
+    }
+  }
+}
+
+///|
+fn Driver::optimize(
+  d : Driver,
+  ctx : @llvm.Context,
+  m0 : @llvm.Module,
+  tm : @llvm.TargetMachine,
+  whole_program : Bool,
+) -> @llvm.Module raise @llvm.LLVMError {
+  let mut m = m0
   m.set_target(tm)
   m.verify()
+  if d.closed_world && whole_program {
+    let n = m.internalize(["main"])
+    if d.verbose {
+      @cfront.eprint("[limitc] closed-world: internalized \{n} symbols\n")
+    }
+  }
+  if d.mlgo && d.opt > 0 {
+    let t0 = @llvm.now_ns()
+    // simplify without inlining, let the policy decide every call site
+    m.run_passes("function(sroa,early-cse,instcombine<no-verify-fixpoint>,simplifycfg)", tm)
+    let model = @mlgo.load_model(mlgo_model_path()) catch {
+      @mlgo.TFLiteError(e) => raise @llvm.LLVMError("mlgo: " + e)
+    }
+    let (text, ds) = @mlgo.apply(m.to_text(), model) catch {
+      @mlgo.TFLiteError(e) => raise @llvm.LLVMError("mlgo: " + e)
+    }
+    m = ctx.parse_ir(text, "mlgo")
+    m.set_target(tm)
+    if d.verbose {
+      let yes = ds.filter(x => x.decision == 1).length()
+      @cfront.eprint("[limitc] mlgo: \{ds.length()} call sites, inline=\{yes} no=\{ds.length() - yes}\n")
+      for x in ds {
+        @cfront.eprint("[limitc]   \{x.caller} -> \{x.callee}: \{x.decision} (cost \{x.cost_estimate})\n")
+      }
+    }
+    timed(d, "mlgo advisor", t0)
+  }
+  let t0 = @llvm.now_ns()
   m.run_passes(opt_pipeline(d), tm)
   timed(d, "optimize (\{opt_pipeline(d)})", t0)
+  if d.superopt {
+    let t1 = @llvm.now_ns()
+    let (text, st) = @superopt.run(m.to_text())
+    if st.rewrites > 0 {
+      m = ctx.parse_ir(text, "superopt")
+      m.set_target(tm)
+      m.run_passes("function(instcombine<no-verify-fixpoint>,adce,simplifycfg)", tm)
+    }
+    if d.verbose {
+      @cfront.eprint(
+        "[limitc] superopt: roots=\{st.roots} candidates=\{st.candidates} z3=\{st.z3_calls} rewrites=\{st.rewrites}\n",
+      )
+      for l in st.log {
+        @cfront.eprint("[limitc]   \{l}\n")
+      }
+    }
+    timed(d, "superopt", t1)
+  }
+  m
 }
 
 ///|
@@ -372,6 +451,15 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
   if prof.pipeline != "" && d.pipeline == "" {
     d.pipeline = prof.pipeline
   }
+  if prof.superopt != @profile.Off {
+    d.superopt = true
+  }
+  if prof.mlgo_inliner != @profile.Off {
+    d.mlgo = true
+  }
+  if prof.level("closed-world") != @profile.Off {
+    d.closed_world = true
+  }
   if d.inputs.length() == 0 {
     @cfront.die("no input files")
   }
@@ -390,8 +478,7 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
   let ctx = @llvm.Context::new()
   if d.mode == "c" || d.mode == "S" {
     for f in d.inputs {
-      let m = d.module_for(ctx, f, prof)
-      d.optimize(m, tm)
+      let m = d.optimize(ctx, d.module_for(ctx, f, prof), tm, false)
       let ext = if d.mode == "S" {
         if d.emit_llvm { ".ll" } else { ".s" }
       } else if d.emit_llvm {
@@ -435,15 +522,13 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
         }
       }
       timed(d, "frontend+link all modules", t0)
-      let m = main_m.unwrap()
-      d.optimize(m, tm)
+      let m = d.optimize(ctx, main_m.unwrap(), tm, true)
       let o = tmp_path(".o")
       m.emit_object(tm, o)
       tmp_objs.push(o)
     } else {
       for f in src {
-        let m = d.module_for(ctx, f, prof)
-        d.optimize(m, tm)
+        let m = d.optimize(ctx, d.module_for(ctx, f, prof), tm, false)
         let o = tmp_path(".o")
         m.emit_object(tm, o)
         tmp_objs.push(o)

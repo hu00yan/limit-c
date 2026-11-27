@@ -2,6 +2,8 @@ import {
   "Kaida-Amethyst/mbtcc/cfront",
   "Kaida-Amethyst/mbtcc/llvm",
   "Kaida-Amethyst/mbtcc/profile",
+  "Kaida-Amethyst/mbtcc/superopt",
+  "Kaida-Amethyst/mbtcc/mlgo",
   "moonbitlang/x/fs",
   "moonbitlang/core/env",
 }

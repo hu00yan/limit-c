@@ -322,7 +322,7 @@ pub fn run(ir : String, max_roots~ : Int = 2000) -> (String, Stats) {
     let mut block = 0
     let insts = []
     for k, l in body {
-      if l.length() > 0 && !l.has_prefix(" ") && l.has_suffix(":") || l.contains(":                                                ; preds") {
+      if l.length() > 0 && !l.has_prefix(" ") && !l.has_prefix(";") && l.contains(":") {
         block += 1
       }
       match parse_binop(l, i + 1 + k, block) {
