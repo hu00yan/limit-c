@@ -2,7 +2,7 @@
 # Restricted-mode extension rules: off by default, warn, error; exact counts.
 set -e
 H=$(cd "$(dirname "$0")" && pwd); R=$(cd "$H/../.." && pwd)
-L=${LIMITC:-$R/_build/native/debug/build/limitc/limitc.exe}
+L=$(sh "$(cd "$(dirname "$0")/../.." && pwd)/scripts/limitc-path.sh")
 T=$(mktemp -d); cd $T; ok=1
 RULES="no-recursion no-function-pointers no-volatile-setjmp no-varargs no-global-writes"
 # off (default): ext.c compiles cleanly (it is legal restricted code otherwise)

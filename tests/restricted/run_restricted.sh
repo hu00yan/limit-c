@@ -6,7 +6,7 @@
 # All three outputs must match. Then: bad.c must be rejected with diagnostics.
 set -e
 H=$(cd "$(dirname "$0")" && pwd); R=$(cd "$H/../.." && pwd)
-L=${LIMITC:-$R/_build/native/debug/build/limitc/limitc.exe}
+L=$(sh "$(cd "$(dirname "$0")/../.." && pwd)/scripts/limitc-path.sh")
 T=$(mktemp -d); cd $T
 CF="-O2 -ffp-contract=off"
 gcc $CF -std=gnu11 -c $H/physics.c -o ref_phys.o -Wno-unknown-pragmas

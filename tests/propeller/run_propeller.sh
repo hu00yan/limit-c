@@ -5,7 +5,7 @@
 # limitc/propeller_wbtest.mbt (synthetic brstack).
 set -e
 cd "$(dirname "$0")"
-L=${LIMITC:-../../_build/native/debug/build/limitc/limitc.exe}
+L=$(sh ../../scripts/limitc-path.sh)
 T=$(mktemp -d)
 gcc -O2 prop.c -o $T/ref && $T/ref 1000020 > $T/ref.out 2>&1
 # (a) address map
