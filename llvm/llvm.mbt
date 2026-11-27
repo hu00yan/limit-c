@@ -305,6 +305,19 @@ pub fn Module::remove_fn_attr(self : Module, key : String) -> Unit {
 }
 
 ///|
+#borrow(inputs, out)
+extern "C" fn lc_profdata_merge(inputs : Bytes, out : Bytes) -> Int = "lc_profdata_merge"
+
+///|
+/// Merge instrumentation profiles (.profraw/.profdata) into an indexed
+/// .profdata in process (what `llvm-profdata merge` does).
+pub fn profdata_merge(inputs : Array[String], out : String) -> Unit raise LLVMError {
+  if lc_profdata_merge(cstr(inputs.join("\n")), cstr(out)) != 0 {
+    raise LLVMError("profile merge: " + last_error())
+  }
+}
+
+///|
 /// Set LLVM command-line options (once per process), e.g. "-pgo-test-profile-file=x".
 pub fn set_cl_options(opts : Array[String]) -> Unit {
   if opts.length() > 0 {

@@ -213,3 +213,10 @@ MOONBIT_FFI_EXPORT int lc_run_passes_ex(LLVMModuleRef m, moonbit_bytes_t pipelin
   if (r) set_err(LLVMCreateMessage(lc_pb_last_error()));
   return r;
 }
+
+extern int lc_profdata_merge_cpp(const char *, const char *);
+MOONBIT_FFI_EXPORT int lc_profdata_merge(moonbit_bytes_t inputs, moonbit_bytes_t out) {
+  int r = lc_profdata_merge_cpp((const char *)inputs, (const char *)out);
+  if (r) set_err(LLVMCreateMessage(lc_pb_last_error()));
+  return r;
+}

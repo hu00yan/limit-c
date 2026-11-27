@@ -146,6 +146,10 @@ fn parse_args(args : Array[String]) -> Driver {
       "-c" => d.mode = "c"
       "--emit-llvm" | "-emit-llvm" => d.emit_llvm = true
       "-v" => d.verbose = true
+      "--version" => {
+        println("limitc \{version} (LLVM 19, MoonBit) data: \{data_root()}")
+        @cfront.exit_process(0)
+      }
       "--no-lto" => d.lto = false
       "--superopt" => d.superopt = true
       "--mlgo" => d.mlgo = true
@@ -248,10 +252,7 @@ fn is_cxx_std(a : String) -> Bool {
 
 ///|
 fn sys_includes() -> Array[String] {
-  let root = match @env.get_env_var("LIMITC_ROOT") {
-    Some(r) => r
-    None => "/workspace/limit-c-mbtcc"
-  }
+  let root = data_root()
   [root + "/include", "/usr/local/include", "/usr/include/x86_64-linux-gnu", "/usr/include"]
 }
 
@@ -390,11 +391,7 @@ fn mlgo_model_path() -> String {
   match @env.get_env_var("LIMITC_MLGO_MODEL") {
     Some(p) => p
     None => {
-      let root = match @env.get_env_var("LIMITC_ROOT") {
-        Some(r) => r
-        None => "/workspace/limit-c-mbtcc"
-      }
-      root + "/third_party/mlgo/inlining-Oz-v1.2/model.tflite"
+      data_root() + "/third_party/mlgo/inlining-Oz-v1.2/model.tflite"
     }
   }
 }

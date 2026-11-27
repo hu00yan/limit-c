@@ -125,10 +125,7 @@ fn llvm_bindir() -> String {
 
 ///|
 fn limitc_root() -> String {
-  match @env.get_env_var("LIMITC_ROOT") {
-    Some(r) => r
-    None => "/workspace/limit-c-mbtcc"
-  }
+  data_root()
 }
 
 ///|
@@ -137,7 +134,7 @@ fn rt_dir() -> String {
   match @env.get_env_var("LIMITC_RT") {
     Some(p) => p
     None => {
-      let b = limitc_root() + "/lib/rt"
+      let b = limitc_root() + "/rt"
       if @fs.path_exists(b + "/libclang_rt.builtins-x86_64.a") {
         b
       } else {
@@ -465,10 +462,16 @@ fn Ext::prepare_profiles(x : Ext, d : Driver) -> Unit raise @llvm.LLVMError {
   let is_dir = @fs.is_dir(p) catch { _ => false }
   if is_dir || p.has_suffix(".profraw") {
     let out = if is_dir { p + "/default.profdata" } else { p + ".profdata" }
-    let src = if is_dir { shell_quote(p) + "/*.profraw" } else { shell_quote(p) }
-    if run_cmd(d, "\{llvm_bindir()}/llvm-profdata merge -o \{shell_quote(out)} \{src}") != 0 {
-      raise @llvm.LLVMError("llvm-profdata merge failed for \{p}")
+    let srcs = if is_dir {
+      let fs = @fs.read_dir(p) catch { _ => [] }
+      fs.filter(f => f.has_suffix(".profraw")).map(f => p + "/" + f)
+    } else {
+      [p]
     }
+    if d.verbose {
+      println("[limitc] merging \{srcs.length()} profile(s) -> \{out}")
+    }
+    @llvm.profdata_merge(srcs, out)
     x.prof_use = out
   }
   if !@fs.path_exists(x.prof_use) {

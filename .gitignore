@@ -16,3 +16,5 @@ target
 gha-creds-*.json
 .mooncakes/
 !llvm/llvm_stub.c
+limitc/embed_data.h
+release-out/
