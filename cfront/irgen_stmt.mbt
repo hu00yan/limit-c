@@ -77,38 +77,59 @@ fn IRGen::stmt(self : IRGen, n : Node) -> Unit {
         Some(d) => d.label
         None => n.brk_label
       }
+      // Like clang: ranges of fewer than 64 values become switch entries;
+      // longer ones become one `(v - b) <=u (e - b)` test each, reached from
+      // the switch's default edge. The parser rejects overlapping cases, so
+      // every value has at most one destination and the order is free.
+      let uns = ct.is_unsigned
       let entries = []
-      let seen : Map[Int64, Bool] = {}
-      // large ranges become compare chains ahead of the switch
+      let long_ranges : Array[(Int64, Int64, String)] = []
       for cs in n.cases {
         let b = trunc_signed(cs.case_begin, bits)
         let e = trunc_signed(cs.case_end, bits)
-        if e - b > 256L {
-          let lo = self.fresh()
-          let op = if ct.is_unsigned { "uge" } else { "sge" }
-          self.emit("\{lo} = icmp \{op} \{ty} \{v}, \{b}")
-          let hi = self.fresh()
-          let op2 = if ct.is_unsigned { "ule" } else { "sle" }
-          self.emit("\{hi} = icmp \{op2} \{ty} \{v}, \{e}")
-          let both = self.fresh()
-          self.emit("\{both} = and i1 \{lo}, \{hi}")
-          let nxt = self.fresh_label("sw.next")
-          self.emit_term("br i1 \{both}, label %\{cs.label}, label %\{nxt}")
-          self.label(nxt)
+        if case_range_empty(b, e, bits, uns) {
+          continue
+        }
+        let span = case_range_span(b, e, bits)
+        if span >= 64UL {
+          long_ranges.push((b, e, cs.label))
         } else {
           let mut x = b
-          while x <= e {
-            if !seen.contains(x) {
-              seen[x] = true
-              entries.push("\{ty} \{x}, label %\{cs.label}")
-            }
+          for _ in 0UL..=span {
+            entries.push("\{ty} \{trunc_signed(x, bits)}, label %\{cs.label}")
             x += 1L
           }
         }
       }
+      let sw_dflt = if long_ranges.is_empty() {
+        dflt
+      } else {
+        self.fresh_label("sw.ranges")
+      }
       self.emit_term(
-        "switch \{ty} \{v}, label %\{dflt} [ \{entries.join(" ")} ]",
+        "switch \{ty} \{v}, label %\{sw_dflt} [ \{entries.join(" ")} ]",
       )
+      if !long_ranges.is_empty() {
+        self.label(sw_dflt)
+        for i, r in long_ranges {
+          let (b, e, target) = r
+          let d = self.fresh()
+          self.emit("\{d} = sub \{ty} \{v}, \{b}")
+          let c = self.fresh()
+          self.emit(
+            "\{c} = icmp ule \{ty} \{d}, \{trunc_signed(e - b, bits)}",
+          )
+          let nxt = if i + 1 == long_ranges.length() {
+            dflt
+          } else {
+            self.fresh_label("sw.ranges")
+          }
+          self.emit_term("br i1 \{c}, label %\{target}, label %\{nxt}")
+          if nxt != dflt {
+            self.label(nxt)
+          }
+        }
+      }
       self.stmt(n.then_.unwrap())
       self.label(n.brk_label)
     }

@@ -220,6 +220,14 @@ fn Parser::stmt(self : Parser) -> Node {
     node.brk_label = self.new_label()
     self.brk_label = node.brk_label
     node.then_ = Some(self.stmt())
+    let ct = node.cond.unwrap().t()
+    if ct.is_integer() {
+      let rs = node.cases.map(cs => (cs.case_begin, cs.case_end))
+      match find_case_overlap(rs, ct.bits(), ct.is_unsigned) {
+        Some(i) => error_tok(node.cases[i].tok, "duplicate (or overlapping) case value")
+        None => ()
+      }
+    }
     self.current_switch = sw
     self.brk_label = brk
     return node
