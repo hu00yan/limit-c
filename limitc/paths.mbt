@@ -1,21 +1,13 @@
-// Where limitc finds its data (compiler headers, MLGO model, optional
-// bundled compiler-rt / tools). Order:
+// Where limitc finds its data (compiler headers, MLGO model). LLVM itself,
+// its tools and compiler-rt come from the system LLVM 19 (see toolchain.mbt).
+// Order:
 //   1. $LIMITC_ROOT
-//   2. <prefix>/lib/limitc   (installed layout: <prefix>/bin/limitc)
-//   3. data embedded in the binary, unpacked once to $XDG_CACHE_HOME/limitc-<version>
+//   2. <prefix>/share/limitc (installed layout: <prefix>/bin/limitc)
+//   3. <prefix>/lib/limitc   (0.2.0 layout)
 //   4. the source tree the binary was built in (dev builds)
 
 ///|
-pub let version : String = "0.2.0"
-
-///|
-extern "C" fn lc_embed_count() -> Int = "lc_embed_count"
-
-///|
-extern "C" fn lc_embed_name(i : Int) -> Bytes = "lc_embed_name"
-
-///|
-extern "C" fn lc_embed_bytes(i : Int) -> Bytes = "lc_embed_bytes"
+pub let version : String = "0.3.0"
 
 ///|
 extern "C" fn lc_self_exe() -> Bytes = "lc_self_exe"
@@ -50,34 +42,12 @@ fn find_root() -> String {
   }
   let exe = bytes_to_string(lc_self_exe())
   if exe != "" {
-    let installed = dirname(dirname(exe)) + "/lib/limitc"
-    if has_headers(installed) {
-      return installed
-    }
-  }
-  if lc_embed_count() > 0 {
-    let base = match @env.get_env_var("XDG_CACHE_HOME") {
-      Some(c) if c != "" => c
-      _ =>
-        match @env.get_env_var("HOME") {
-          Some(h) if h != "" => h + "/.cache"
-          _ => "/tmp"
-        }
-    }
-    let dir = base + "/limitc-" + version
-    let stamp = dir + "/.complete"
-    if !@fs.path_exists(stamp) {
-      for i in 0..<lc_embed_count() {
-        let name = bytes_to_string(lc_embed_name(i))
-        let path = dir + "/" + name
-        let _ = @llvm.system("mkdir -p " + shell_quote(dirname(path)))
-        @fs.write_bytes_to_file(path, lc_embed_bytes(i)) catch {
-          _ => @cfront.die("cannot unpack \{path}")
-        }
+    for sub in ["/share/limitc", "/lib/limitc"] {
+      let installed = dirname(dirname(exe)) + sub
+      if has_headers(installed) {
+        return installed
       }
-      @fs.write_string_to_file(stamp, version) catch { _ => () }
     }
-    return dir
   }
   if exe != "" {
     // <root>/_build/native/<mode>/build/limitc/limitc.exe

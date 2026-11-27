@@ -318,6 +318,15 @@ pub fn profdata_merge(inputs : Array[String], out : String) -> Unit raise LLVMEr
 }
 
 ///|
+extern "C" fn lc_llvm_libdir() -> Bytes = "lc_llvm_libdir"
+
+///|
+/// Directory containing the loaded libLLVM shared library ("" if unknown).
+pub fn llvm_libdir() -> String {
+  @utf8.decode_lossy(lc_llvm_libdir())
+}
+
+///|
 /// Set LLVM command-line options (once per process), e.g. "-pgo-test-profile-file=x".
 pub fn set_cl_options(opts : Array[String]) -> Unit {
   if opts.length() > 0 {

@@ -112,55 +112,58 @@ that the optimizer is allowed to use.
 
 ## Distribution
 
-Architecture (decided by what actually links):
+limitc does **not** bundle LLVM. It is a small binary (1.3 MB stripped), and
+its dynamic dependencies are `libLLVM.so.19.1`, libstdc++ and glibc. Its
+RUNPATH covers the LLVM 19 locations used by Debian/Ubuntu (incl.
+apt.llvm.org), Fedora (`llvm19`) and Linuxbrew (`llvm@19`).
 
-- **One static binary** `limitc` (≈49 MB stripped; dynamic deps: glibc only).
-  libLLVM 19 (x86 target, passes, instrumentation, ProfileData) is linked
-  statically from `llvm-config --link-static`; libstdc++/zlib/zstd static.
-  The compiler headers and the MLGO model are embedded in the binary and
-  unpacked once to `~/.cache/limitc-<ver>` when no installed data dir exists.
-- **Installed layout** (`PREFIX/bin/limitc`, `PREFIX/lib/limitc/{include,rt,third_party}`):
-  `rt/` carries the compiler-rt archives (asan/tsan/msan/ubsan/profile, 12 MB),
-  so sanitizers and PGO work with no LLVM installed.
-- **Still external** (like any compiler driver): `cc` + binutils + libc dev
-  files for the final link; optional mold/lld, `llvm-bolt` and
-  `llvm-symbolizer` (from LLVM 19) for BOLT/AutoFDO, `perf`, `libz3.so.4`
-  (`--superopt`, dlopen'ed). Polly has no static library in Debian's LLVM, so
-  the static release has no Polly; the dev build (`moon build`, links the
-  system libLLVM-19.so) does.
-- Data dir search: `$LIMITC_ROOT`, `<exe>/../lib/limitc`, embedded copy,
-  then the source tree.
+- **LLVM tools and runtimes come from the system LLVM 19.** limitc asks
+  `dladdr` where the loaded libLLVM lives, then uses `<libdir>/../bin` for
+  `llvm-bolt`/`llvm-symbolizer` and `<libdir>/clang/19/lib/...` for
+  compiler-rt. Both the old (`linux/libclang_rt.X-x86_64.a`) and the
+  per-target (`<triple>/libclang_rt.X.a`) layouts are found.
+  `LIMITC_LLVM_BIN` and `LIMITC_RT` override this.
+- **Polly works in the shipped build.** Debian's libLLVM-19 contains it.
+- **z3 is optional.** It is loaded with dlopen for `--superopt`.
+- **Data files** (compiler headers, the MLGO inliner model, about 430 KB) go
+  in `PREFIX/share/limitc`.
+- **Still external,** as for any driver: `cc` + binutils for the final link.
 
 Files:
+- `scripts/build-release.sh` → `release-out/limitc-<ver>-linux-x86_64.tar.gz` (750 KB).
+- `scripts/install.sh [--prefix DIR] TARBALL|--from-source` checks LLVM 19,
+  compiler-rt and cc. If one is missing it prints the platform's one-line
+  install command (README "Install dependencies"); it does not install LLVM
+  itself.
+- `scripts/package-deb.sh` builds the `.deb`, which `Depends: libllvm19,
+  libclang-rt-19-dev, libstdc++6, gcc | clang`.
+- `packaging/homebrew/limitc.rb` (`depends_on "llvm@19"`, Linux only) and
+  `packaging/nix/default.nix` (llvmPackages_19). URLs and sha256 are
+  placeholders.
+- `.github/workflows/ci.yml` uses apt.llvm.org LLVM 19 and MoonBit, and runs
+  the tests, the release build, the .deb and an install check. It has never
+  run, because nothing has been pushed. **No release has been made.**
 
-- `scripts/build-release.sh` → `release-out/limitc` and
-  `release-out/limitc-<ver>-linux-x86_64.tar.gz`.
-- `scripts/install.sh [--prefix DIR] [TARBALL|URL|--from-source]` (default `~/.local`).
-- `scripts/package-deb.sh` → `release-out/limitc_<ver>_amd64.deb`.
-- `packaging/homebrew/limitc.rb` (Linux x86_64; `--HEAD` builds from source),
-  `packaging/nix/default.nix`. URLs/sha256 are placeholders until a GitHub
-  release exists (nothing has been pushed).
-- `.github/workflows/ci.yml`: ubuntu-24.04 + apt.llvm.org LLVM 19 + MoonBit,
-  `moon test`, the e2e suites, release tarball + .deb, a clean-prefix install
-  check with `/usr/lib/llvm-19` moved away, artifacts attached to releases.
-  It has not run (no push).
+Verified on 2026-11-27 in bubblewrap sandboxes with `/workspace`, `$HOME`
+and `~/.moon` hidden:
+- **Without LLVM** (`/usr/lib/llvm-19` and `libLLVM*`/`libclang*` hidden):
+  `install.sh` exits 1 with "LLVM 19 is required but was not found" and the
+  apt command. The bare binary fails with the loader's `libLLVM.so.19.1`
+  error.
+- **With the system LLVM 19:** install to `/opt/pfx`, then:
+  - `--version` reports the libLLVM dir, the data dir and the compiler-rt dir;
+  - Lua 5.4.7 builds and runs;
+  - the sqlite speedtest1 `--verify` hash is identical to gcc's;
+  - ASan, UBSan and TSan each catch their bug;
+  - a PGO generate → use cycle works;
+  - `--polly` matmul gives the correct result.
 
-Verified clean install: in a bubblewrap sandbox with `/usr/lib/llvm-19`,
-`/workspace`, `$HOME` and `~/.moon` hidden, `install.sh --prefix /opt/pfx`
-from the tarball, then: `--version`; Lua 5.4.7 built and run; sqlite
-speedtest1 `--verify` hash identical to gcc's; ASan, UBSan and TSan each catch
-their bug; `-fprofile-generate` → run → `-fprofile-use=DIR` works.
-The `.deb` was checked with `dpkg-deb --info/-x` (not installed system-wide on
-the shared box).
+**macOS / Apple Silicon is not supported.** cfront lowers calls with the
+x86-64 SysV ABI, and the driver emits ELF/glibc link lines. Supporting it
+needs AArch64/Darwin ABI lowering and a Mach-O link line.
 
-**macOS / Apple Silicon: not supported.** cfront lowers calls with the
-x86-64 SysV ABI and the driver emits ELF/glibc link lines. A port needs
-AArch64 (AAPCS64/Darwin) ABI lowering, a Mach-O link line (ld64 +
-`xcrun --show-sdk-path`) and an arm64 static LLVM. The Homebrew formula is
-therefore `depends_on :linux`.
-
-Note: limitc's default `-march` is `native` (gcc/clang default to x86-64).
-Pass `-march=x86-64-v2` (or similar) for binaries meant for other machines.
+Note: the default `-march` is `native`. Use `-march=x86-64-v2` for portable
+binaries.
 
 ## Measured results
 
@@ -218,7 +221,7 @@ MIN wall time reported. Differences under ~5% are within noise here.
 All builds `-O3 -march=native`; Lua gcc/clang use `-flto` (limitc is always
 whole-program). PGO trains on a different workload than the one measured.
 BOLT for gcc/clang was applied by hand with the same llvm-bolt options
-limitc uses. limitc = the shipped static release binary.
+limitc uses. limitc = the 0.2.0 release binary (static LLVM 19 at the time; same LLVM version as the current dynamic build).
 Scripts: `benches/lua/build_all.sh`, `benches/sqlite/build_all.sh`,
 `benches/bench_all.sh` (log of this run: numbers below).
 
@@ -258,9 +261,9 @@ Benchmark A (1e6-agent env-step): gcc AoS 0.398 ms median, limitc default
 0.374, limitc `limit.toml` (SoA + noalias) 0.269 → 1.48× over gcc.
 
 matmul N=1024 naive (`benches/matmul/mm.c`), ms: gcc 503, clang 4090,
-limitc 4121, limitc `--polly` (dev build) 207. Without Polly limitc ≈ clang
+limitc 4121, limitc `--polly` 207. Without Polly limitc ≈ clang
 and gcc is 8× faster on this loop nest (gcc interchanges/vectorizes it;
-LLVM does not). Polly beats gcc 2.4×, but Polly is not in the static release.
+LLVM does not). Polly beats gcc 2.4× (works in the shipped dynamic build).
 
 Compile time, kphp-kdb, every file `-O2 -c`, sequential: over the 267 files
 all three compile, limitc 61.8 s, gcc 66.2 s, clang 53.9 s (limitc 0.93× gcc,
@@ -297,7 +300,6 @@ behind gcc (e.g. matmul, fib, crc32).
 - **Propeller** is not done (BOLT is); hot/cold *field* splitting by profile
   is not done (field reordering by alignment is).
 - **AutoFDO** works end to end but showed no gain without LBR.
-- **Polly** is only in the dev build (no static Polly library).
 - **macOS/M1** unsupported (see Distribution).
 - **CI and packaging recipes** are written but never run on GitHub; release
   URLs/sha256 are placeholders.

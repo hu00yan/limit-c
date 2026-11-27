@@ -109,18 +109,29 @@ fn Ext::parse(x : Ext, a : String) -> Bool {
 }
 
 ///|
+/// LLVM 19 tools (llvm-bolt, llvm-symbolizer): $LIMITC_LLVM_BIN, else the
+/// bin/ next to the loaded libLLVM, else the usual system locations.
 fn llvm_bindir() -> String {
   match @env.get_env_var("LIMITC_LLVM_BIN") {
-    Some(p) => p
-    None => {
-      let b = limitc_root() + "/libexec"
-      if @fs.path_exists(b + "/llvm-profdata") {
-        b
-      } else {
-        "/usr/lib/llvm-19/bin"
-      }
+    Some(p) => return p
+    None => ()
+  }
+  let lib = @llvm.llvm_libdir()
+  let cands = [
+    dirname(lib) + "/bin",
+    "/usr/lib/llvm-19/bin",
+    "/usr/lib64/llvm19/bin",
+    "/home/linuxbrew/.linuxbrew/opt/llvm@19/bin",
+    "/opt/homebrew/opt/llvm@19/bin",
+    "/usr/local/opt/llvm@19/bin",
+    "/usr/bin",
+  ]
+  for c in cands {
+    if @fs.path_exists(c + "/llvm-symbolizer") || @fs.path_exists(c + "/llvm-bolt") {
+      return c
     }
   }
+  "/usr/lib/llvm-19/bin"
 }
 
 ///|
@@ -129,19 +140,60 @@ fn limitc_root() -> String {
 }
 
 ///|
-/// compiler-rt runtime directory: bundled next to limitc, else system LLVM 19.
+/// compiler-rt runtime directory of the system LLVM 19 (libclang-rt-19-dev,
+/// brew llvm@19, compiler-rt19, ...). Not bundled with limitc.
 fn rt_dir() -> String {
   match @env.get_env_var("LIMITC_RT") {
-    Some(p) => p
-    None => {
-      let b = limitc_root() + "/rt"
-      if @fs.path_exists(b + "/libclang_rt.builtins-x86_64.a") {
-        b
-      } else {
-        "/usr/lib/llvm-19/lib/clang/19/lib/linux"
-      }
+    Some(p) => return p
+    None => ()
+  }
+  let lib = @llvm.llvm_libdir()
+  let cands = [
+    limitc_root() + "/rt",
+    lib + "/clang/19/lib/linux",
+    lib + "/clang/19/lib/x86_64-unknown-linux-gnu",
+    "/usr/lib/llvm-19/lib/clang/19/lib/linux",
+    "/usr/lib/llvm-19/lib/clang/19/lib/x86_64-pc-linux-gnu",
+    "/usr/lib/clang/19/lib/linux",
+    "/usr/lib/clang/19/lib/x86_64-redhat-linux-gnu",
+    "/usr/lib64/clang/19/lib/x86_64-redhat-linux-gnu",
+    "/usr/lib/clang/19/lib/x86_64-unknown-linux-gnu",
+    "/home/linuxbrew/.linuxbrew/opt/llvm@19/lib/clang/19/lib/x86_64-unknown-linux-gnu",
+  ]
+  for c in cands {
+    if rt_file(c, "builtins") != "" {
+      return c
     }
   }
+  "/usr/lib/llvm-19/lib/clang/19/lib/linux"
+}
+
+///|
+/// compiler-rt archive path: old layout `lib/linux/libclang_rt.X-x86_64.a`
+/// or per-target layout `lib/<triple>/libclang_rt.X.a`.
+fn rt_file(dir : String, name : String) -> String {
+  let a = dir + "/libclang_rt.\{name}-x86_64.a"
+  if @fs.path_exists(a) {
+    return a
+  }
+  let b = dir + "/libclang_rt.\{name}.a"
+  if @fs.path_exists(b) {
+    return b
+  }
+  ""
+}
+
+///|
+fn rt_path(name : String) -> String {
+  let d = rt_dir()
+  let f = rt_file(d, name)
+  if f == "" {
+    @cfront.die(
+      "compiler-rt runtime '\{name}' not found in \{d}. Install LLVM 19's compiler-rt " +
+      "(Debian/Ubuntu: apt install libclang-rt-19-dev; Fedora: compiler-rt; brew: llvm@19) or set LIMITC_RT=DIR",
+    )
+  }
+  f
 }
 
 ///|
@@ -269,7 +321,7 @@ fn Ext::linker_flag(x : Ext) -> String {
 
 ///|
 fn rt_archive(name : String, syms : Bool) -> Array[String] {
-  let a = rt_dir() + "/libclang_rt.\{name}-x86_64.a"
+  let a = rt_path(name)
   let r = ["-Wl,--whole-archive", a, "-Wl,--no-whole-archive"]
   if syms && @fs.path_exists(a + ".syms") {
     r.push("-Wl,--dynamic-list=" + a + ".syms")
@@ -337,7 +389,7 @@ fn Ext::link_args(x : Ext, any_cxx : Bool) -> Array[String] {
     }
   }
   if x.prof_gen {
-    r.push(rt_dir() + "/libclang_rt.profile-x86_64.a")
+    r.push(rt_path("profile"))
     r.push("-Wl,-u,__llvm_profile_runtime")
   }
   if x.bolt != "" {

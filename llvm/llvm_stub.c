@@ -220,3 +220,17 @@ MOONBIT_FFI_EXPORT int lc_profdata_merge(moonbit_bytes_t inputs, moonbit_bytes_t
   if (r) set_err(LLVMCreateMessage(lc_pb_last_error()));
   return r;
 }
+
+/* Directory of the libLLVM that is actually loaded (for finding the matching
+   llvm tools and compiler-rt of the system LLVM install). */
+#include <dlfcn.h>
+MOONBIT_FFI_EXPORT moonbit_bytes_t lc_llvm_libdir(void) {
+  Dl_info info;
+  const char *p = "";
+  if (dladdr((void *)&LLVMContextCreate, &info) && info.dli_fname) p = info.dli_fname;
+  const char *slash = strrchr(p, '/');
+  size_t n = slash ? (size_t)(slash - p) : 0;
+  moonbit_bytes_t b = moonbit_make_bytes(n, 0);
+  memcpy(b, p, n);
+  return b;
+}

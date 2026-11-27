@@ -1,4 +1,28 @@
-> **This fork:** the working Limit-C compiler (`limitc`) is documented in [LIMITC.md](LIMITC.md) — features, install (`scripts/install.sh`, `.deb`, Homebrew/nix recipes; Linux x86_64), and benchmarks vs gcc/clang. Quick start: `scripts/build-release.sh && sh scripts/install.sh --prefix ~/.local release-out/limitc-*-linux-x86_64.tar.gz`. The sections below describe upstream mbtcc.
+> **This fork:** the working Limit-C compiler (`limitc`) is documented in [LIMITC.md](LIMITC.md). The sections below describe upstream mbtcc.
+
+## limitc: install dependencies
+
+limitc links against the system **LLVM 19** (it is not bundled). One command per platform:
+
+| platform | command |
+|---|---|
+| Ubuntu 24.04+ / Debian 13+ | `sudo apt-get install -y libllvm19 libclang-rt-19-dev llvm-19 gcc` |
+| older Ubuntu / Debian | `wget -qO- https://apt.llvm.org/llvm.sh \| sudo bash -s -- 19 && sudo apt-get install -y libllvm19 libclang-rt-19-dev llvm-19 gcc` |
+| Fedora / RHEL (EPEL) | `sudo dnf install -y llvm19-libs compiler-rt19 llvm19 gcc` |
+| Linuxbrew | `brew install llvm@19 gcc` |
+| macOS | not supported yet (x86-64 SysV/ELF only) |
+
+`libclang-rt-19-dev` / `compiler-rt19` supplies the sanitizer and profiling runtimes, and `llvm-19` supplies
+`llvm-symbolizer`. Optional extras: `bolt-19` (`--bolt-*`), `mold` or `lld-19` (faster linking),
+`linux-perf` (AutoFDO), and `libz3-4` (`--superopt`). Building from source also needs `llvm-19-dev`
+and [MoonBit](https://www.moonbitlang.com/download).
+
+Install limitc (into `~/.local` by default; `install.sh` only checks the dependencies and prints the command above if one is missing):
+
+```sh
+scripts/build-release.sh && sh scripts/install.sh --prefix ~/.local release-out/limitc-*-linux-x86_64.tar.gz
+```
+
 
 # mbtcc
 

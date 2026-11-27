@@ -2,27 +2,25 @@
 # macOS / Apple Silicon is NOT supported yet: the cfront IR generator lowers
 # calls with the x86-64 SysV ABI and the driver emits ELF + glibc link lines.
 # An M1 port needs AArch64 AAPCS/Darwin ABI lowering, a Mach-O link line
-# (ld64, -syslibroot $(xcrun --show-sdk-path)) and an arm64 static LLVM.
+# (ld64, -syslibroot $(xcrun --show-sdk-path)) and an arm64 build against llvm@19.
 class Limitc < Formula
-  desc "Optimizing C compiler: MoonBit frontend, static LLVM 19, PGO/BOLT/sanitizers"
+  desc "Optimizing C compiler: MoonBit frontend on LLVM 19, PGO/BOLT/sanitizers"
   homepage "https://github.com/limit-c/limitc"
-  version "0.2.0"
+  version "0.3.0"
   license "Apache-2.0"
 
   depends_on :linux
   depends_on arch: :x86_64
 
-  # Prebuilt single binary (glibc only dynamic deps).
-  url "https://github.com/limit-c/limitc/releases/download/v0.2.0/limitc-0.2.0-linux-x86_64.tar.gz"
+  # Prebuilt binary, dynamically linked against llvm@19's libLLVM.
+  url "https://github.com/limit-c/limitc/releases/download/v0.3.0/limitc-0.3.0-linux-x86_64.tar.gz"
   sha256 "REPLACE_WITH_RELEASE_SHA256"
 
   head do
     url "https://github.com/limit-c/limitc.git", branch: "main"
-    depends_on "llvm@19" => :build
-    depends_on "zstd" => :build
   end
 
-  depends_on "gcc" # link driver + crt objects + libc headers via the host
+  depends_on "llvm@19" # libLLVM.so.19.1, compiler-rt, llvm-symbolizer, llvm-bolt
 
   def install
     if build.head?
@@ -30,11 +28,11 @@ class Limitc < Formula
       system "scripts/build-release.sh" # requires `moon` (MoonBit) on PATH
       cd Dir["release-out/limitc-*-linux-x86_64"].first do
         bin.install "bin/limitc"
-        (lib/"limitc").install Dir["lib/limitc/*"]
+        (share/"limitc").install Dir["share/limitc/*"]
       end
     else
       bin.install "bin/limitc"
-      (lib/"limitc").install Dir["lib/limitc/*"]
+      (share/"limitc").install Dir["share/limitc/*"]
     end
   end
 

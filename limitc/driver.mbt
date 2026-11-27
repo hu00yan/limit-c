@@ -147,7 +147,7 @@ fn parse_args(args : Array[String]) -> Driver {
       "--emit-llvm" | "-emit-llvm" => d.emit_llvm = true
       "-v" => d.verbose = true
       "--version" => {
-        println("limitc \{version} (LLVM 19, MoonBit) data: \{data_root()}")
+        println("limitc \{version} (MoonBit; system LLVM 19: \{@llvm.llvm_libdir()}) data: \{data_root()}; compiler-rt: \{rt_dir()}")
         @cfront.exit_process(0)
       }
       "--no-lto" => d.lto = false
