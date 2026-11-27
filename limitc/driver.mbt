@@ -29,6 +29,7 @@ struct Driver {
   mut pic : Bool
   mut cpu : String
   x : Ext
+  mut strict_aliasing : Bool
 }
 
 ///|
@@ -113,6 +114,7 @@ fn parse_args(args : Array[String]) -> Driver {
     pic: true,
     cpu: "native",
     x: Ext::new(),
+    strict_aliasing: true,
   }
   let mut i = 1
   let n = args.length()
@@ -192,6 +194,11 @@ fn parse_args(args : Array[String]) -> Driver {
         d.cxx_args.push(a)
       }
       "-fno-common" => d.common = false
+      "-fno-strict-aliasing" => {
+        d.strict_aliasing = false
+        d.cxx_args.push(a)
+      }
+      "-fstrict-aliasing" => d.strict_aliasing = true
       "-fcommon" => d.common = true
       "-fno-pic" | "-fno-PIC" | "-fno-pie" | "-no-pie" => {
         d.pic = false
@@ -292,6 +299,7 @@ fn Driver::frontend_opts(d : Driver, prof : @profile.Profile) -> @cfront.Fronten
   let g = @cfront.GenOptions::default()
   g.debug_lines = d.x.debug || d.x.sanitize.length() > 0 || d.x.sample_use != ""
   g.ubsan = d.x.sanitize.contains("undefined")
+  g.strict_aliasing = d.strict_aliasing
   g.ubsan_abort = d.x.san_abort
   g.comp_dir = @env.current_dir().unwrap_or(".")
   g.common_symbols = d.common
@@ -570,6 +578,7 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
     }
     return
   }
+  d.x.prepare_profiles(d)
   @llvm.set_cl_options(d.x.cl_options())
   let tm = @llvm.TargetMachine::host(opt=d.opt.min(3), cpu=d.cpu, features=if d.cpu == "native" { "native" } else { "" }, pic=d.pic)
   let ctx = @llvm.Context::new()

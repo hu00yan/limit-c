@@ -474,6 +474,31 @@ pub fn gen_module(globals : Array[Obj], toplevel_asm : Array[String], opts : Gen
   g.out.write_string(
     "\nattributes #0 = { nounwind uwtable \"frame-pointer\"=\"none\" }\nattributes #1 = { returns_twice }\n",
   )
+  if opts.strict_aliasing {
+    g.out.write_string(
+      (
+        #|
+        #|!20 = !{!"Simple C/C++ TBAA"}
+        #|!21 = !{!"omnipotent char", !20, i64 0}
+        #|!22 = !{!"short", !21, i64 0}
+        #|!23 = !{!"int", !21, i64 0}
+        #|!24 = !{!"long", !21, i64 0}
+        #|!25 = !{!"float", !21, i64 0}
+        #|!26 = !{!"double", !21, i64 0}
+        #|!27 = !{!"long double", !21, i64 0}
+        #|!28 = !{!"any pointer", !21, i64 0}
+        #|!30 = !{!21, !21, i64 0}
+        #|!31 = !{!22, !22, i64 0}
+        #|!32 = !{!23, !23, i64 0}
+        #|!33 = !{!24, !24, i64 0}
+        #|!34 = !{!25, !25, i64 0}
+        #|!35 = !{!26, !26, i64 0}
+        #|!36 = !{!27, !27, i64 0}
+        #|!37 = !{!28, !28, i64 0}
+        #|
+      ),
+    )
+  }
   if opts.debug_lines {
     let f = g.dbg_file(opts.module_name)
     g.out.write_string("\n!llvm.dbg.cu = !{!1}\n!llvm.module.flags = !{!4, !5}\n")

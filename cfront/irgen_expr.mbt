@@ -35,17 +35,59 @@ fn lval_align(n : Node) -> Int {
 }
 
 ///|
-fn IRGen::load(self : IRGen, addr : String, ty : CType, align : Int) -> String {
+fn IRGen::load(self : IRGen, addr : String, ty : CType, align : Int, lv? : Node) -> String {
   let v = self.fresh()
   let vol = if ty.is_volatile { "volatile " } else { "" }
-  self.emit("\{v} = load \{vol}\{ty.llty()}, ptr \{addr}, align \{align.max(1)}")
+  self.emit("\{v} = load \{vol}\{ty.llty()}, ptr \{addr}, align \{align.max(1)}\{self.tbaa(ty, lv)}")
   v
 }
 
 ///|
-fn IRGen::store(self : IRGen, v : String, addr : String, ty : CType, align : Int) -> Unit {
+/// Scalar type-based alias tag (clang-compatible type names). Accesses that
+/// go through a union member get no tag (type punning via unions is allowed).
+fn IRGen::tbaa(self : IRGen, ty : CType, lv : Node?) -> String {
+  if !self.opts.strict_aliasing {
+    return ""
+  }
+  let n = match lv {
+    Some(n) => n
+    None => return ""
+  }
+  if via_union(n) {
+    return ""
+  }
+  let k = match ty.kind {
+    TChar | TBool => 0
+    TShort => 1
+    TInt | TEnum => 2
+    TLong => 3
+    TFloat => 4
+    TDouble => 5
+    TLDouble => 6
+    TPtr => 7
+    _ => return ""
+  }
+  ", !tbaa !\{30 + k}"
+}
+
+///|
+fn via_union(n : Node) -> Bool {
+  match n.kind {
+    NMember =>
+      match n.l().ty {
+        Some(t) => t.kind == TUnion || via_union(n.l())
+        None => true
+      }
+    NVar | NDeref => false
+    NCast => via_union(n.l())
+    _ => true
+  }
+}
+
+///|
+fn IRGen::store(self : IRGen, v : String, addr : String, ty : CType, align : Int, lv? : Node) -> Unit {
   let vol = if ty.is_volatile { "volatile " } else { "" }
-  self.emit("store \{vol}\{ty.llty()} \{v}, ptr \{addr}, align \{align.max(1)}")
+  self.emit("store \{vol}\{ty.llty()} \{v}, ptr \{addr}, align \{align.max(1)}\{self.tbaa(ty, lv)}")
 }
 
 ///|
@@ -440,7 +482,7 @@ fn IRGen::expr(self : IRGen, n : Node) -> String {
       if n.kind == NMember && n.member.unwrap().is_bitfield {
         return self.load_bitfield(a, n.member.unwrap(), lval_align(n))
       }
-      self.load(a, t, lval_align(n))
+      self.load(a, t, lval_align(n), lv=n)
     }
     NAddr => self.addr(n.l())
     NAssign => {
@@ -458,7 +500,7 @@ fn IRGen::expr(self : IRGen, n : Node) -> String {
       }
       let a = self.addr(l)
       let v = self.cast_val(self.expr(n.r()), n.r().t(), t)
-      self.store(v, a, t, lval_align(l))
+      self.store(v, a, t, lval_align(l), lv=l)
       v
     }
     NComma => {

@@ -345,7 +345,7 @@ fn Ext::profile_name_ir(x : Ext) -> String {
   }
   let p = x.prof_gen_dir + "/default_%m.profraw"
   let n = @utf8.encode(p).length() + 1
-  "@__llvm_profile_filename = weak hidden constant [\{n} x i8] c\"\{p}\\00\"\n"
+  "target datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\ntarget triple = \"x86_64-pc-linux-gnu\"\n@__llvm_profile_filename = weak hidden constant [\{n} x i8] c\"\{p}\\00\"\n"
 }
 
 ///|
@@ -396,4 +396,25 @@ fn Ext::post_link(x : Ext, d : Driver, out : String) -> Unit raise @llvm.LLVMErr
     }
   }
   timed(d, "bolt", t0)
+}
+
+///|
+/// -fprofile-use=DIR (or a .profraw): merge raw profiles with llvm-profdata.
+fn Ext::prepare_profiles(x : Ext, d : Driver) -> Unit raise @llvm.LLVMError {
+  let p = x.prof_use
+  if p == "" {
+    return
+  }
+  let is_dir = @fs.is_dir(p) catch { _ => false }
+  if is_dir || p.has_suffix(".profraw") {
+    let out = if is_dir { p + "/default.profdata" } else { p + ".profdata" }
+    let src = if is_dir { shell_quote(p) + "/*.profraw" } else { shell_quote(p) }
+    if run_cmd(d, "\{llvm_bindir()}/llvm-profdata merge -o \{shell_quote(out)} \{src}") != 0 {
+      raise @llvm.LLVMError("llvm-profdata merge failed for \{p}")
+    }
+    x.prof_use = out
+  }
+  if !@fs.path_exists(x.prof_use) {
+    raise @llvm.LLVMError("profile \{x.prof_use} not found")
+  }
 }

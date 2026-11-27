@@ -11,6 +11,7 @@ pub(all) struct GenOptions {
   mut wrapv : Bool // -fwrapv / -fno-strict-overflow: no nsw on signed arithmetic
   soa_disabled_fns : Map[String, Bool] // functions where the linter refused SoA
   mut debug_lines : Bool // -g / sanitizers / AutoFDO: DWARF line tables
+  mut strict_aliasing : Bool // C type-based aliasing rules => !tbaa (off: -fno-strict-aliasing)
   mut ubsan : Bool // -fsanitize=undefined: overflow / div / shift checks
   mut ubsan_abort : Bool // -fno-sanitize-recover
   mut comp_dir : String
@@ -27,6 +28,7 @@ pub fn GenOptions::default() -> GenOptions {
     wrapv: false,
     soa_disabled_fns: {},
     debug_lines: false,
+    strict_aliasing: true,
     ubsan: false,
     ubsan_abort: false,
     comp_dir: ".",
@@ -98,7 +100,7 @@ fn IRGen::new(opts : GenOptions) -> IRGen {
     cur_sp: -1,
     cur_fn_file: -1,
     md: StringBuilder(),
-    md_next: 10,
+    md_next: 40,
     loc_cache: {},
     dfiles: {},
     ub_globals: StringBuilder(),
