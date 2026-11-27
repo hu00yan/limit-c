@@ -50,19 +50,19 @@ pub struct IfStmt {
 }
 
 ///|
-pub impl Eq for IfStmt with equal(self, other) {
+pub impl Eq for IfStmt with fn equal(self, other) {
   self.cond == other.cond &&
   self.then_stmt == other.then_stmt &&
   self.else_stmt == other.else_stmt
 }
 
 ///|
-pub impl Show for IfStmt with output(self, logger) {
+pub impl Show for IfStmt with fn output(self, logger) {
   logger.write_string(self.to_string(color=true))
 }
 
 ///|
-pub fn IfStmt::to_string(self : Self, color? : Bool = true) -> String {
+pub fn IfStmt::to_string(self : Self, color~ : Bool = true) -> String {
   let prefix = if color {
     @color.taint("if statement", Magenta)
   } else {
@@ -127,7 +127,7 @@ pub fn IfStmt::to_string(self : Self, color? : Bool = true) -> String {
 ///
 /// ## Example Usage
 ///
-/// ```mbt
+/// ```mbt nocheck
 /// let code = "if (x > 0) return x;"
 /// let ctx = Context::new(code~, source_file="demo")
 /// ctx.add_var("x", CType::int())
@@ -240,7 +240,7 @@ test "If Statement Parse Test" {
   let ctx = Context::new(code~, source_file="demo")
 
   // Setup variables
-  ctx
+  let _ = ctx
   ..add_var("x", CType::int())
   ..add_var("flag", CType::int())
   ..add_var("a", CType::int())
@@ -347,19 +347,19 @@ test "If Statement Parse Error Test" {
   let code_err1 = "if x > 0) {}"
   let ctx_err1 = Context::new(code=code_err1)
   ctx_err1.add_var("x", CType::int())
-  let r = try? ctx_err1.parse_if_statement(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_if_statement(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: missing ')' after condition
   let code_err2 = "if (x > 0 {}"
   let ctx_err2 = Context::new(code=code_err2)
   ctx_err2.add_var("x", CType::int())
-  let r = try? ctx_err2.parse_if_statement(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_if_statement(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: invalid expression in condition
   let code_err3 = "if (?) {}"
   let ctx_err3 = Context::new(code=code_err3)
-  let r = try? ctx_err3.parse_if_statement(ctx_err3.tokens)
+  let r = try Ok(ctx_err3.parse_if_statement(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

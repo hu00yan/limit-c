@@ -38,17 +38,17 @@ pub struct DoWhileStmt {
 }
 
 ///|
-pub impl Eq for DoWhileStmt with equal(self, other) {
+pub impl Eq for DoWhileStmt with fn equal(self, other) {
   self.body == other.body && self.cond == other.cond
 }
 
 ///|
-pub impl Show for DoWhileStmt with output(self, logger) {
+pub impl Show for DoWhileStmt with fn output(self, logger) {
   logger.write_string(self.to_string(color=true))
 }
 
 ///|
-pub fn DoWhileStmt::to_string(self : Self, color? : Bool = true) -> String {
+pub fn DoWhileStmt::to_string(self : Self, color~ : Bool = true) -> String {
   let prefix = if color {
     @color.taint("do-while statement", Magenta)
   } else {
@@ -80,7 +80,7 @@ pub fn DoWhileStmt::to_string(self : Self, color? : Bool = true) -> String {
 ///
 /// ## Example Usage
 ///
-/// ```mbt
+/// ```mbt nocheck
 /// let code = "do i++; while (i < 10);"
 /// let ctx = Context::new(code~, source_file="demo")
 /// ctx.add_var("i", CType::int())
@@ -183,7 +183,7 @@ test "Do-While Statement Parse Test" {
     #|do i++; while (i < 10); ;
     #|do { sum = sum + i; i++; } while (i < n); ;
   let ctx = Context::new(code~, source_file="demo")
-  ctx
+  let _ = ctx
   ..add_var("i", CType::int())
   ..add_var("sum", CType::int())
   ..add_var("n", CType::int())
@@ -245,27 +245,27 @@ test "Do-While Statement Parse Error Test" {
   let code_err1 = "do { i++; } if (i < 10);"
   let ctx_err1 = Context::new(code=code_err1)
   ctx_err1.add_var("i", CType::int())
-  let r = try? ctx_err1.parse_do_while_statement(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_do_while_statement(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: missing ';'
   let code_err2 = "do { i++; } while (i < 10)"
   let ctx_err2 = Context::new(code=code_err2)
   ctx_err2.add_var("i", CType::int())
-  let r = try? ctx_err2.parse_do_while_statement(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_do_while_statement(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: missing '('
   let code_err3 = "do i++; while i < 10);"
   let ctx_err3 = Context::new(code=code_err3)
   ctx_err3.add_var("i", CType::int())
-  let r = try? ctx_err3.parse_do_while_statement(ctx_err3.tokens)
+  let r = try Ok(ctx_err3.parse_do_while_statement(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: missing ')'
   let code_err4 = "do i++; while (i < 10;"
   let ctx_err4 = Context::new(code=code_err4)
   ctx_err4.add_var("i", CType::int())
-  let r = try? ctx_err4.parse_do_while_statement(ctx_err4.tokens)
+  let r = try Ok(ctx_err4.parse_do_while_statement(ctx_err4.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

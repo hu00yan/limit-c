@@ -208,7 +208,7 @@ pub fn preprocess(ctx : @lexer.Context) -> @lexer.Context raise PreprecessError 
     [{ kind: Hash, .. }, { kind: Keyword(If), line, .. }, .. rest] => {
       let (val, rest) = eval_const_expr(code[:], line, rest)
       let included = val != 0
-      let cond_incl = CondInclState::{ kind: Then, included }
+      let cond_incl = CondInclState::{ kind: Then, included, }
       cond_incl_stack.push(cond_incl)
       let rest = if included { rest } else { skip_cond_incl(rest) }
       continue rest
@@ -221,7 +221,7 @@ pub fn preprocess(ctx : @lexer.Context) -> @lexer.Context raise PreprecessError 
       .. rest,
     ] => {
       let included = macros.get(name) is Some(_)
-      let cond_incl = CondInclState::{ kind: Then, included }
+      let cond_incl = CondInclState::{ kind: Then, included, }
       cond_incl_stack.push(cond_incl)
       let rest = if included { rest } else { skip_cond_incl(rest) }
       continue rest
@@ -234,7 +234,7 @@ pub fn preprocess(ctx : @lexer.Context) -> @lexer.Context raise PreprecessError 
       .. rest,
     ] => {
       let included = macros.get(name) is None
-      let cond_incl = CondInclState::{ kind: Then, included }
+      let cond_incl = CondInclState::{ kind: Then, included, }
       cond_incl_stack.push(cond_incl)
       let rest = if included { rest } else { skip_cond_incl(rest) }
       continue rest
@@ -319,7 +319,7 @@ pub fn preprocess(ctx : @lexer.Context) -> @lexer.Context raise PreprecessError 
 ///|
 fn eval_const_expr(
   code : StringView,
-  line : Int,
+  line : Int32,
   tokens : ArrayView[Token],
 ) -> (Int64, ArrayView[Token]) raise PreprecessError {
   let (const_expr_tokens, rest) = collect_num_tokens_until_new_line(
@@ -334,7 +334,7 @@ fn eval_const_expr(
 
 ///|
 fn collect_tokens_until_new_line(
-  line : Int,
+  line : Int32,
   tokens : ArrayView[Token],
 ) -> (Array[Token], ArrayView[Token]) {
   let new_tokens : Array[Token] = Array::new()
@@ -373,7 +373,7 @@ fn expand_macro_for_tokens(
 
 ///|
 fn collect_num_tokens_until_new_line(
-  line : Int,
+  line : Int32,
   tokens : ArrayView[Token],
 ) -> (Array[Token], ArrayView[Token]) {
   let new_tokens : Array[Token] = Array::new()
@@ -442,7 +442,7 @@ fn skip_cond_incl2(tokens : ArrayView[Token]) -> ArrayView[Token] {
 ///|
 ///
 /// some macro may follow extra tokens like `#pragma once abcd` (`abcd` is extra, but not error, just ignore them)
-fn skip_line(line : Int, tokens : ArrayView[Token]) -> ArrayView[Token] {
+fn skip_line(line : Int32, tokens : ArrayView[Token]) -> ArrayView[Token] {
   loop tokens {
     [tok, .. rest] if tok.line == line => continue rest
     tokens => break tokens

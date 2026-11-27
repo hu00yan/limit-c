@@ -23,7 +23,7 @@
 ///
 /// ## Example Usage
 ///
-/// ```mbt
+/// ```mbt nocheck
 /// let code = "int *"
 /// let ctx = Context::new(code~, source_file="demo")
 /// let (ctype, rest) = ctx.parse_type_name(ctx.tokens)
@@ -197,7 +197,7 @@ fn Context::parse_type_suffix(
   tokens : ArrayView[Token],
   base_ty : CType,
   init_tokens : ArrayView[Token],
-  decay_array_to_ptr? : Bool = true,
+  decay_array_to_ptr~ : Bool = true,
 ) -> (CType, ArrayView[Token]) raise ParseError {
   match tokens {
     [{ kind: Bracket('['), .. }, ..] =>
@@ -232,7 +232,7 @@ fn Context::parse_array_abstract_declarator(
   // - 在普通对象声明位置，`int a[5]` 是真正的数组类型
   // 这里用 `decay_array_to_ptr` 控制是否进行退化。
   let mut is_static_array = false
-  let mut size : Int? = None
+  let mut size : Int32? = None
   let rest = loop tokens {
     [{ kind: Keyword(Static), .. } as tok, .. rest] => {
       guard !is_static_array else {
@@ -669,7 +669,7 @@ pub fn Context::parse_enum_specifier(
   } else {
     ("", tokens)
   }
-  let variants : Array[(String, Int)] = Array::new()
+  let variants : Array[(String, Int32)] = Array::new()
   let dataKind = CTypeDataKind::Enum(enum_name, variants)
   guard tokens is [{ kind: Bracket('{'), .. }, .. tokens] else {
     return (dataKind, tokens)
@@ -751,7 +751,8 @@ fn Context::parse_struct_or_union_decl(
   if name != "" {
     if self.tags.contains_local(name) {
       match self.get_tag_ctype(name) {
-        Some(Struct(_, fields)) if kw is Struct => existing_fields = Some(fields)
+        Some(Struct(_, fields)) if kw is Struct =>
+          existing_fields = Some(fields)
         Some(Union(_, fields)) if kw is Union => existing_fields = Some(fields)
         Some(_) => ()
         None => ()
@@ -935,25 +936,25 @@ test "Basic TypeName Parse Error Test" {
   // Error test: duplicate const qualifier
   let code_err1 = "const const int"
   let ctx_err1 = Context::new(code=code_err1)
-  let r = try? ctx_err1.parse_type_name(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_type_name(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: conflicting signed/unsigned specifiers
   let code_err2 = "signed unsigned int"
   let ctx_err2 = Context::new(code=code_err2)
-  let r = try? ctx_err2.parse_type_name(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_type_name(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: duplicate volatile qualifier
   let code_err3 = "volatile volatile int"
   let ctx_err3 = Context::new(code=code_err3)
-  let r = try? ctx_err3.parse_type_name(ctx_err3.tokens)
+  let r = try Ok(ctx_err3.parse_type_name(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: no type specifier
   let code_err4 = "const"
   let ctx_err4 = Context::new(code=code_err4)
-  let r = try? ctx_err4.parse_type_name(ctx_err4.tokens)
+  let r = try Ok(ctx_err4.parse_type_name(ctx_err4.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -1067,25 +1068,25 @@ test "Pointer Type TypeName Parse Error Test" {
   // Error test: duplicate const qualifier on pointer
   let code_err1 = "int * const const"
   let ctx_err1 = Context::new(code=code_err1)
-  let r = try? ctx_err1.parse_type_name(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_type_name(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: duplicate volatile qualifier on pointer
   let code_err2 = "int * volatile volatile"
   let ctx_err2 = Context::new(code=code_err2)
-  let r = try? ctx_err2.parse_type_name(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_type_name(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: duplicate restrict qualifier on pointer
   let code_err3 = "int * restrict restrict"
   let ctx_err3 = Context::new(code=code_err3)
-  let r = try? ctx_err3.parse_type_name(ctx_err3.tokens)
+  let r = try Ok(ctx_err3.parse_type_name(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: duplicate _Atomic qualifier on pointer
   let code_err4 = "int * _Atomic _Atomic"
   let ctx_err4 = Context::new(code=code_err4)
-  let r = try? ctx_err4.parse_type_name(ctx_err4.tokens)
+  let r = try Ok(ctx_err4.parse_type_name(ctx_err4.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -1165,37 +1166,37 @@ test "Array Type TypeName Parse Error Test" {
   // Error test: static array without size
   let code_err1 = "int [static]"
   let ctx_err1 = Context::new(code=code_err1)
-  let r = try? ctx_err1.parse_type_name(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_type_name(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: duplicate static keyword
   let code_err2 = "int [static static 10]"
   let ctx_err2 = Context::new(code=code_err2)
-  let r = try? ctx_err2.parse_type_name(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_type_name(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: duplicate const in array declarator
   let code_err3 = "int [const const 10]"
   let ctx_err3 = Context::new(code=code_err3)
-  let r = try? ctx_err3.parse_type_name(ctx_err3.tokens)
+  let r = try Ok(ctx_err3.parse_type_name(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: duplicate volatile in array declarator
   let code_err4 = "int [volatile volatile 10]"
   let ctx_err4 = Context::new(code=code_err4)
-  let r = try? ctx_err4.parse_type_name(ctx_err4.tokens)
+  let r = try Ok(ctx_err4.parse_type_name(ctx_err4.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: duplicate restrict in array declarator
   let code_err5 = "int [restrict restrict 10]"
   let ctx_err5 = Context::new(code=code_err5)
-  let r = try? ctx_err5.parse_type_name(ctx_err5.tokens)
+  let r = try Ok(ctx_err5.parse_type_name(ctx_err5.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: duplicate _Atomic in array declarator
   let code_err6 = "int [_Atomic _Atomic 10]"
   let ctx_err6 = Context::new(code=code_err6)
-  let r = try? ctx_err6.parse_type_name(ctx_err6.tokens)
+  let r = try Ok(ctx_err6.parse_type_name(ctx_err6.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -1203,7 +1204,7 @@ test "Array Type TypeName Parse Error Test" {
 test "Abstract Declarator Missing Close Paren Error Test" {
   let code_err = "int (*"
   let ctx_err = Context::new(code=code_err)
-  let r = try? ctx_err.parse_type_name(ctx_err.tokens)
+  let r = try Ok(ctx_err.parse_type_name(ctx_err.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -1235,25 +1236,25 @@ test "Decl Spec Error Branches More Test" {
   // Conflicting signed/unsigned (unsigned then signed hits a different branch)
   let code_err1 = "unsigned signed int"
   let ctx_err1 = Context::new(code=code_err1)
-  let r = try? ctx_err1.parse_type_name(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_type_name(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Too many 'long' specifiers
   let code_err2 = "long long long int"
   let ctx_err2 = Context::new(code=code_err2)
-  let r = try? ctx_err2.parse_type_name(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_type_name(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // 'long' cannot be combined with other type specifiers
   let code_err3 = "char long"
   let ctx_err3 = Context::new(code=code_err3)
-  let r = try? ctx_err3.parse_type_name(ctx_err3.tokens)
+  let r = try Ok(ctx_err3.parse_type_name(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // duplicate restrict in declaration specifiers
   let code_err4 = "restrict restrict int"
   let ctx_err4 = Context::new(code=code_err4)
-  let r = try? ctx_err4.parse_type_name(ctx_err4.tokens)
+  let r = try Ok(ctx_err4.parse_type_name(ctx_err4.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -1311,13 +1312,13 @@ test "Function Type TypeName Parse Error Test" {
   // Error test: function type without closing parenthesis
   let code_err1 = "int (int, float"
   let ctx_err1 = Context::new(code=code_err1)
-  let r = try? ctx_err1.parse_type_name(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_type_name(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: unexpected token in parameter list
   let code_err2 = "void (int, $, float)"
   let ctx_err2 = Context::new(code=code_err2)
-  let r = try? ctx_err2.parse_type_name(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_type_name(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: '...' not followed by ')'
@@ -1325,13 +1326,13 @@ test "Function Type TypeName Parse Error Test" {
   // Use function pointer form to hit the function-parameter-list branch.
   let code_err3 = "int (*)(..., int)"
   let ctx_err3 = Context::new(code=code_err3)
-  let r = try? ctx_err3.parse_type_name(ctx_err3.tokens)
+  let r = try Ok(ctx_err3.parse_type_name(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Trailing comma before ')' should be accepted (covers a special branch)
   let code_ok = "int (int, )"
   let ctx_ok = Context::new(code=code_ok)
-  let r = try? ctx_ok.parse_type_name(ctx_ok.tokens)
+  let r = try Ok(ctx_ok.parse_type_name(ctx_ok.tokens)) catch { e => Err(e) }
   assert_true(r is Ok(_))
 }
 
@@ -1465,57 +1466,57 @@ test "Enum Type Parsing Error Test" {
   // Error test: enum variant name already defined as enum member
   let code_err3 = "enum { A, B, A }"
   let ctx_err3 = Context::new(code=code_err3)
-  let r = try? ctx_err3.parse_type_name(ctx_err3.tokens)
+  let r = try Ok(ctx_err3.parse_type_name(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: enum variant name already defined as typedef
   let code_err4 = "typedef int MyInt; enum { MyInt, B }"
   let ctx_err4 = Context::new(code=code_err4)
   let (_, rest) = ctx_err4.parse_declaration(ctx_err4.tokens)
-  let r = try? ctx_err4.parse_type_name(rest)
+  let r = try Ok(ctx_err4.parse_type_name(rest)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: enum variant name already defined as variable
   let code_err5 = "int var; enum { var, B }"
   let ctx_err5 = Context::new(code=code_err5)
   let (_, rest) = ctx_err5.parse_declaration(ctx_err5.tokens)
-  let r = try? ctx_err5.parse_type_name(rest)
+  let r = try Ok(ctx_err5.parse_type_name(rest)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: unexpected end of tokens in enum variant list
   let code_err6 = "enum { A, B"
   let ctx_err6 = Context::new(code=code_err6)
-  let r = try? ctx_err6.parse_type_name(ctx_err6.tokens)
+  let r = try Ok(ctx_err6.parse_type_name(ctx_err6.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: unexpected token in enum variant list
   let code_err7 = "enum { A, ?, B }"
   let ctx_err7 = Context::new(code=code_err7)
-  let r = try? ctx_err7.parse_type_name(ctx_err7.tokens)
+  let r = try Ok(ctx_err7.parse_type_name(ctx_err7.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: unexpected token after comma in enum variant list
   let code_err8 = "enum { A, , B }"
   let ctx_err8 = Context::new(code=code_err8)
-  let r = try? ctx_err8.parse_type_name(ctx_err8.tokens)
+  let r = try Ok(ctx_err8.parse_type_name(ctx_err8.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: enum with only commas
   let code_err9 = "enum { , , }"
   let ctx_err9 = Context::new(code=code_err9)
-  let r = try? ctx_err9.parse_type_name(ctx_err9.tokens)
+  let r = try Ok(ctx_err9.parse_type_name(ctx_err9.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: enum variant with invalid assignment expression
   let code_err10 = "enum { A = x, B }"
   let ctx_err10 = Context::new(code=code_err10)
-  let r = try? ctx_err10.parse_type_name(ctx_err10.tokens)
+  let r = try Ok(ctx_err10.parse_type_name(ctx_err10.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: trailing comma with unexpected token
   let code_err11 = "enum { A, B, }"
   let ctx_err11 = Context::new(code=code_err11)
-  let r = try? ctx_err11.parse_type_name(ctx_err11.tokens)
+  let r = try Ok(ctx_err11.parse_type_name(ctx_err11.tokens)) catch { e => Err(e) }
   // Trailing comma should be allowed and skip to closing brace
   assert_true(r is Ok(_))
 }
@@ -1739,7 +1740,7 @@ test "Struct/Union Type Parsing Error Test" {
   let code_err1 = "struct Point { int x; }; struct Point { int y; }"
   let ctx_err1 = Context::new(code=code_err1)
   let (_, rest) = ctx_err1.parse_declaration(ctx_err1.tokens)
-  let r = try? ctx_err1.parse_type_name(rest)
+  let r = try Ok(ctx_err1.parse_type_name(rest)) catch { e => Err(e) }
   // Note: In C, this should actually be an error, but we need to check the implementation
   // For now, let's test what actually happens
   match r {
@@ -1750,30 +1751,30 @@ test "Struct/Union Type Parsing Error Test" {
   // Error test: missing semicolon in struct member
   let code_err2 = "struct Test { int x int y; }"
   let ctx_err2 = Context::new(code=code_err2)
-  let r = try? ctx_err2.parse_type_name(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_type_name(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: unclosed struct definition
   let code_err3 = "struct Test { int x; int y;"
   let ctx_err3 = Context::new(code=code_err3)
-  let r = try? ctx_err3.parse_type_name(ctx_err3.tokens)
+  let r = try Ok(ctx_err3.parse_type_name(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: invalid bit-field width (non-constant)
   let code_err4 = "struct Test { int x : y; }"
   let ctx_err4 = Context::new(code=code_err4)
-  let r = try? ctx_err4.parse_type_name(ctx_err4.tokens)
+  let r = try Ok(ctx_err4.parse_type_name(ctx_err4.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: empty member declaration
   let code_err5 = "struct Test { ; }"
   let ctx_err5 = Context::new(code=code_err5)
-  let r = try? ctx_err5.parse_type_name(ctx_err5.tokens)
+  let r = try Ok(ctx_err5.parse_type_name(ctx_err5.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: invalid token in struct body
   let code_err6 = "struct Test { int x; ? }"
   let ctx_err6 = Context::new(code=code_err6)
-  let r = try? ctx_err6.parse_type_name(ctx_err6.tokens)
+  let r = try Ok(ctx_err6.parse_type_name(ctx_err6.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

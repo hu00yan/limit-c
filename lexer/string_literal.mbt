@@ -3,9 +3,9 @@ fn Context::lex_string_literal(
   self : Self,
   code : StringView,
   source_file : String,
-  line : Int,
-  col : Int,
-  idx : Int,
+  line : Int32,
+  col : Int32,
+  idx : Int32,
 ) -> (Token, StringView) {
   guard code is ['"', .. code]  // skip first '"'
   let mut err_msg = ""
@@ -91,9 +91,9 @@ fn Context::lex_char_literal(
   self : Self,
   code : StringView,
   source_file : String,
-  line : Int,
-  col : Int,
-  idx : Int,
+  line : Int32,
+  col : Int32,
+  idx : Int32,
 ) -> (Token, StringView) {
   let raw_str_builder = StringBuilder::new()
   guard code is ['\'', .. code]  // skip first '\''

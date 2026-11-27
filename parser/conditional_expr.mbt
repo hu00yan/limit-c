@@ -38,17 +38,17 @@ pub struct ConditionalExpr {
 }
 
 ///|
-pub impl Eq for ConditionalExpr with equal(self, other) {
+pub impl Eq for ConditionalExpr with fn equal(self, other) {
   self.kind == other.kind
 }
 
 ///|
-pub impl Show for ConditionalExpr with output(self, logger) {
+pub impl Show for ConditionalExpr with fn output(self, logger) {
   logger.write_string(self.to_string(color=true))
 }
 
 ///|
-pub fn ConditionalExpr::to_string(self : Self, color? : Bool = true) -> String {
+pub fn ConditionalExpr::to_string(self : Self, color~ : Bool = true) -> String {
   match self.kind {
     LogicalOrExpr(or_expr) => or_expr.to_string(color~)
     ConditionalExpr(cond, then_expr, else_expr) => {
@@ -109,6 +109,7 @@ pub fn ConditionalExpr::to_string(self : Self, color? : Bool = true) -> String {
 }
 
 ///|
+#derive(Eq)
 #alias(ConstantExprKind)
 pub enum ConditionalExprKind {
   LogicalOrExpr(LogicalOrExpr)
@@ -116,7 +117,7 @@ pub enum ConditionalExprKind {
   // GNU extension: `cond ?: else` (omitted then-expression).
   // Semantically `cond ? cond : else` but `cond` is evaluated only once.
   GnuCondOmitThen(LogicalOrExpr, ConditionalExpr)
-} derive(Eq)
+}
 
 ///|
 /// Parse a conditional expression from the given tokens.
@@ -134,7 +135,7 @@ pub enum ConditionalExprKind {
 ///
 /// ## Example Usage
 ///
-/// ```mbt
+/// ```mbt nocheck
 /// let code = "x > 0 ? x : -x"
 /// let ctx = Context::new(code~, source_file="demo")
 /// ctx.add_var("x", CType::int())
@@ -284,7 +285,7 @@ pub fn ConditionalExpr::is_constant(self : Self) -> Bool {
 }
 
 ///|
-pub fn ConditionalExpr::eval_as_int(self : Self) -> Int raise ParseError {
+pub fn ConditionalExpr::eval_as_int(self : Self) -> Int32 raise ParseError {
   match self.kind {
     LogicalOrExpr(expr) => expr.eval_as_int()
     ConditionalExpr(cond, then_expr, else_expr) => {
@@ -316,7 +317,7 @@ test "Conditional Expr Parse Test" {
   let ctx = Context::new(code~, source_file="demo")
 
   // Setup variables
-  ctx
+  let _ = ctx
   ..add_var("x", CType::int())
   ..add_var("a", CType::int())
   ..add_var("b", CType::int())
@@ -483,18 +484,18 @@ test "Conditional Expr Parse Error Test" {
     { name: "y", ctype: CType::int(), bit_width: None },
   ]
   let point_struct = CType::struct_type("Point", point_fields)
-  ctx_err1
+  let _ = ctx_err1
   ..add_var("x", CType::int())
   ..add_var("p", point_struct)
   ..add_var("i", CType::int())
-  let r = try? ctx_err1.parse_conditional_expr(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_conditional_expr(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: missing colon
   let code_err2 = "x > 0 ? 1"
   let ctx_err2 = Context::new(code=code_err2)
   ctx_err2.add_var("x", CType::int())
-  let r = try? ctx_err2.parse_conditional_expr(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_conditional_expr(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -554,13 +555,13 @@ test "Conditional Expr Constant Eval Test" {
   let rest = next_check_point(rest)
   let (cond_expr, rest) = ctx.parse_conditional_expr(rest)
   assert_false(cond_expr.is_constant())
-  let r = try? cond_expr.eval_as_int()
+  let r = try Ok(cond_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: conditional with variable is not constant
   let rest = next_check_point(rest)
   let (cond_expr, _rest) = ctx.parse_conditional_expr(rest)
   assert_false(cond_expr.is_constant())
-  let r = try? cond_expr.eval_as_int()
+  let r = try Ok(cond_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

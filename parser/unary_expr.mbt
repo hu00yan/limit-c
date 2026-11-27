@@ -52,17 +52,17 @@ pub struct UnaryExpr {
 }
 
 ///|
-pub impl Eq for UnaryExpr with equal(self, other) {
+pub impl Eq for UnaryExpr with fn equal(self, other) {
   self.kind == other.kind
 }
 
 ///|
-pub impl Show for UnaryExpr with output(self, logger) {
+pub impl Show for UnaryExpr with fn output(self, logger) {
   logger.write_string(self.to_string(color=true))
 }
 
 ///|
-pub fn UnaryExpr::to_string(self : Self, color? : Bool = true) -> String {
+pub fn UnaryExpr::to_string(self : Self, color~ : Bool = true) -> String {
   let prefix = match self.kind {
     PostfixExpr(_) => ""
     PreInc(_) => "unary operator ++"
@@ -196,6 +196,7 @@ pub fn UnaryExpr::to_string(self : Self, color? : Bool = true) -> String {
 }
 
 ///|
+#derive(Eq)
 pub enum UnaryExprKind {
   PostfixExpr(PostfixExpr)
   PreInc(UnaryExpr)
@@ -211,7 +212,7 @@ pub enum UnaryExprKind {
   SizeofExpr(UnaryExpr)
   SizeofType(CType)
   Alignof(CType)
-} derive(Eq)
+}
 
 ///|
 /// Parse an unary expression from the given tokens.
@@ -235,7 +236,7 @@ pub enum UnaryExprKind {
 ///
 /// ## Example Usage
 ///
-/// ```mbt
+/// ```mbt nocheck
 /// let code = "++i"
 /// let ctx = Context::new(code~, source_file="demo")
 /// ctx.add_var("i", CType::int())
@@ -485,7 +486,7 @@ pub fn UnaryExpr::is_constant(self : Self) -> Bool {
 }
 
 ///|
-pub fn UnaryExpr::eval_as_int(self : Self) -> Int raise ParseError {
+pub fn UnaryExpr::eval_as_int(self : Self) -> Int32 raise ParseError {
   match self.kind {
     PostfixExpr(postfix_expr) => postfix_expr.eval_as_int()
     Posate(inner) => inner.eval_as_int()
@@ -647,13 +648,13 @@ test "Unary Expr Parse Test" {
   // Parse `++point` (Should raise error)
   let rest = next_check_point(rest)
   assert_true(rest[0].kind is Operator("++"))
-  let r = try? ctx.parse_unary_expr(rest)
+  let r = try Ok(ctx.parse_unary_expr(rest)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Parse `--point2` (Should raise error)
   let rest = next_check_point(rest)
   assert_true(rest[0].kind is Operator("--"))
-  let r = try? ctx.parse_unary_expr(rest)
+  let r = try Ok(ctx.parse_unary_expr(rest)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Parse `++(x)` - pre-increment with parenthesized variable
@@ -762,14 +763,14 @@ test "Unary Expr Parse Test" {
 
   // Parse `~point` (Should raise error)
   assert_true(rest[0].kind is Operator("~"))
-  let r = try? ctx.parse_unary_expr(rest)
+  let r = try Ok(ctx.parse_unary_expr(rest)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // adjust rest to skip invalid `~point`
   let rest = next_check_point(rest)
   // Parse `!point2` (Should raise error)
   assert_true(rest[0].kind is Operator("!"))
-  let r = try? ctx.parse_unary_expr(rest)
+  let r = try Ok(ctx.parse_unary_expr(rest)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -810,7 +811,7 @@ test "Unary Expr Error Test" {
   ]
   let point_struct = CType::struct_type("Point", point_fields)
   ctx_err1.add_var("p", point_struct)
-  let r = try? ctx_err1.parse_unary_expr(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_unary_expr(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: pre-decrement on struct type
@@ -822,14 +823,14 @@ test "Unary Expr Error Test" {
   ]
   let point_struct = CType::struct_type("Point", point_fields)
   ctx_err2.add_var("p", point_struct)
-  let r = try? ctx_err2.parse_unary_expr(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_unary_expr(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: dereference on non-pointer type
   let code_err3 = "*x"
   let ctx_err3 = Context::new(code=code_err3)
   ctx_err3.add_var("x", CType::int())
-  let r = try? ctx_err3.parse_unary_expr(ctx_err3.tokens)
+  let r = try Ok(ctx_err3.parse_unary_expr(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: negate on struct type
@@ -841,7 +842,7 @@ test "Unary Expr Error Test" {
   ]
   let point_struct = CType::struct_type("Point", point_fields)
   ctx_err4.add_var("p", point_struct)
-  let r = try? ctx_err4.parse_unary_expr(ctx_err4.tokens)
+  let r = try Ok(ctx_err4.parse_unary_expr(ctx_err4.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: bitwise NOT on struct type
@@ -853,7 +854,7 @@ test "Unary Expr Error Test" {
   ]
   let point_struct = CType::struct_type("Point", point_fields)
   ctx_err5.add_var("p", point_struct)
-  let r = try? ctx_err5.parse_unary_expr(ctx_err5.tokens)
+  let r = try Ok(ctx_err5.parse_unary_expr(ctx_err5.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: logical NOT on struct type
@@ -865,7 +866,7 @@ test "Unary Expr Error Test" {
   ]
   let point_struct = CType::struct_type("Point", point_fields)
   ctx_err6.add_var("p", point_struct)
-  let r = try? ctx_err6.parse_unary_expr(ctx_err6.tokens)
+  let r = try Ok(ctx_err6.parse_unary_expr(ctx_err6.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -946,34 +947,34 @@ test "UnaryExpr Constant Eval Test" {
   let rest = next_check_point(rest)
   let (unary_expr, rest) = ctx.parse_unary_expr(rest)
   assert_false(unary_expr.is_constant())
-  let r = try? unary_expr.eval_as_int()
+  let r = try Ok(unary_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: pre-increment is not constant
   let rest = next_check_point(rest)
   let (unary_expr, rest) = ctx.parse_unary_expr(rest)
   assert_false(unary_expr.is_constant())
-  let r = try? unary_expr.eval_as_int()
+  let r = try Ok(unary_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: pre-decrement is not constant
   let rest = next_check_point(rest)
   let (unary_expr, rest) = ctx.parse_unary_expr(rest)
   assert_false(unary_expr.is_constant())
-  let r = try? unary_expr.eval_as_int()
+  let r = try Ok(unary_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: dereference is not constant
   let rest = next_check_point(rest)
   let (unary_expr, rest) = ctx.parse_unary_expr(rest)
   assert_false(unary_expr.is_constant())
-  let r = try? unary_expr.eval_as_int()
+  let r = try Ok(unary_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: address-of is not constant
   let rest = next_check_point(rest)
   let (unary_expr, _rest) = ctx.parse_unary_expr(rest)
   assert_false(unary_expr.is_constant())
-  let r = try? unary_expr.eval_as_int()
+  let r = try Ok(unary_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

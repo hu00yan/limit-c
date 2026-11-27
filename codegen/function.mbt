@@ -3,7 +3,7 @@ pub fn Context::emit_function_def(
   self : Context,
   func_def : @parser.FunctionDefinition,
 ) -> Unit raise {
-  let { name, params, ret_ty, is_static, is_variadic, body } = func_def
+  let { name, params, ret_ty, is_static, is_variadic, body, } = func_def
   // if `static` set, we just ignore it for now
   ignore(is_static)
   if is_variadic {
@@ -24,7 +24,7 @@ pub fn Context::emit_function_def(
   }
   let llvm_ret_ty = self.ctype_to_llvm_type(ret_ty)
   let func_type = self.llvm_ctx.getFunctionType(llvm_ret_ty, param_types) catch {
-    err => raise IllegalLLVMUsage("\{err}")
+    err => raise IllegalLLVMUsage("\{err.to_string()}")
   }
   let llvm_func = self.llvm_mod.addFunction(func_type, name)
   self.current_func = Some(llvm_func)

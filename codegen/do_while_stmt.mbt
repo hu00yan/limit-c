@@ -15,7 +15,6 @@ fn Context::emit_do_while_stmt(
   let body_term = self.emit_statement_maybe_term(do_while_stmt.body)
   if !body_term {
     let _ = self.builder.createBr(cond_bb)
-
   }
 
   // 条件检查

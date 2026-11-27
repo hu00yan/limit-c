@@ -5,17 +5,17 @@ pub struct Statement {
 }
 
 ///|
-pub impl Eq for Statement with equal(self, other) {
+pub impl Eq for Statement with fn equal(self, other) {
   self.kind == other.kind
 }
 
 ///|
-pub impl Show for Statement with output(self, logger) {
+pub impl Show for Statement with fn output(self, logger) {
   logger.write_string(self.to_string(color=true))
 }
 
 ///|
-pub fn Statement::to_string(self : Self, color? : Bool = true) -> String {
+pub fn Statement::to_string(self : Self, color~ : Bool = true) -> String {
   match self.kind {
     Labeled(label, stmt) => {
       let prefix = if color {
@@ -170,6 +170,7 @@ pub fn Statement::to_string(self : Self, color? : Bool = true) -> String {
 }
 
 ///|
+#derive(Eq)
 pub enum StmtKind {
   // IDENTIFIER : statement
   Labeled(String, Statement)
@@ -192,7 +193,7 @@ pub enum StmtKind {
   Return(Expr)
   ReturnVoid
   Noop
-} derive(Eq)
+}
 
 ///|
 pub fn Context::parse_statement(
@@ -295,7 +296,7 @@ pub fn Context::parse_statement(
     }
   }
   let tokens = init_tokens[0:rest.start_offset() - start_offset]
-  let stmt = Statement::{ kind, tokens }
+  let stmt = Statement::{ kind, tokens, }
   (stmt, rest)
 }
 
@@ -379,36 +380,36 @@ test "Statement Parsing Error Branches Test" {
   // missing ';' after return expression
   let code_err1 = "return 1"
   let ctx_err1 = Context::new(code=code_err1, source_file="demo")
-  let r = try? ctx_err1.parse_statement(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_statement(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // break without ';'
   let code_err2 = "break 1;"
   let ctx_err2 = Context::new(code=code_err2, source_file="demo")
-  let r = try? ctx_err2.parse_statement(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_statement(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // continue without ';'
   let code_err3 = "continue 1;"
   let ctx_err3 = Context::new(code=code_err3, source_file="demo")
-  let r = try? ctx_err3.parse_statement(ctx_err3.tokens)
+  let r = try Ok(ctx_err3.parse_statement(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // goto without label name
   let code_err4 = "goto ;"
   let ctx_err4 = Context::new(code=code_err4, source_file="demo")
-  let r = try? ctx_err4.parse_statement(ctx_err4.tokens)
+  let r = try Ok(ctx_err4.parse_statement(ctx_err4.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // case without ':'
   let code_err5 = "case 0 ;"
   let ctx_err5 = Context::new(code=code_err5, source_file="demo")
-  let r = try? ctx_err5.parse_statement(ctx_err5.tokens)
+  let r = try Ok(ctx_err5.parse_statement(ctx_err5.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // expression statement without ';'
   let code_err6 = "1"
   let ctx_err6 = Context::new(code=code_err6, source_file="demo")
-  let r = try? ctx_err6.parse_statement(ctx_err6.tokens)
+  let r = try Ok(ctx_err6.parse_statement(ctx_err6.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

@@ -34,7 +34,7 @@ fn Context::emit_switch_stmt(
   }
 
   // 建立 switch codegen 上下文，允许在嵌套语句中继续遇到 case/default 标签（如 Duff's device）
-  let case_map : Map[Int, @IR.BasicBlock] = Map::new()
+  let case_map : Map[Int32, @IR.BasicBlock] = Map::new()
   self.switch_ctx_stack.push(SwitchCodegenCtx::{
     switch_inst,
     case_map,
@@ -60,7 +60,6 @@ fn Context::emit_switch_stmt(
             top.case_map.set(v, bb)
             let ci32 = self.llvm_ctx.getConstInt32(v)
             let _ = top.switch_inst.addCase(ci32, bb)
-
           }
         }
       }
@@ -79,7 +78,6 @@ fn Context::emit_switch_stmt(
   ) -> Unit raise {
     if from_bb.getTerminator() is None {
       let _ = self.builder.createBr(to_bb)
-
     }
   }
 
@@ -178,7 +176,6 @@ fn Context::emit_switch_stmt(
       if bb.getTerminator() is None {
         self.builder.setInsertPoint(bb)
         let _ = self.builder.createBr(exit_bb)
-
       }
     None => ()
   }
@@ -187,7 +184,6 @@ fn Context::emit_switch_stmt(
   if !self.switch_ctx_stack[self.switch_ctx_stack.length() - 1].has_default {
     self.builder.setInsertPoint(default_bb)
     let _ = self.builder.createBr(exit_bb)
-
   }
 
   // 退出 switch codegen 上下文
@@ -222,7 +218,6 @@ fn Context::emit_case_label_in_switch(
     let from_bb = self.builder.getInsertBlock()
     if from_bb.getTerminator() is None {
       let _ = self.builder.createBr(target_bb)
-
     }
   }
   self.builder.setInsertPoint(target_bb)
@@ -270,7 +265,6 @@ fn Context::emit_case_range_label_in_switch(
         ctx.case_map.set(v, target_bb)
         let ci32 = self.llvm_ctx.getConstInt32(v)
         let _ = ctx.switch_inst.addCase(ci32, target_bb)
-
       }
     }
   }
@@ -278,7 +272,6 @@ fn Context::emit_case_range_label_in_switch(
     let from_bb = self.builder.getInsertBlock()
     if from_bb.getTerminator() is None {
       let _ = self.builder.createBr(target_bb)
-
     }
   }
   self.builder.setInsertPoint(target_bb)
@@ -302,7 +295,6 @@ fn Context::emit_default_label_in_switch(
     let from_bb = self.builder.getInsertBlock()
     if from_bb.getTerminator() is None {
       let _ = self.builder.createBr(target_bb)
-
     }
   }
   self.builder.setInsertPoint(target_bb)
@@ -325,7 +317,7 @@ fn is_switchable_kind(kind : @parser.CTypeDataKind) -> Bool {
 }
 
 ///|
-fn case_value_as_int(c : @parser.ConstantExpr) -> Int raise {
+fn case_value_as_int(c : @parser.ConstantExpr) -> Int32 raise {
   c.eval_as_int() catch {
     _ => raise SemanticError("Case label must be an integer constant")
   }
@@ -334,11 +326,11 @@ fn case_value_as_int(c : @parser.ConstantExpr) -> Int raise {
 ///|
 fn unwind_case_chain(
   stmt : @parser.Statement,
-) -> (Array[(Int, Int)], @parser.Statement) raise {
-  let labels : Array[(Int, Int)] = Array::new()
+) -> (Array[(Int32, Int32)], @parser.Statement) raise {
+  let labels : Array[(Int32, Int32)] = Array::new()
   fn go(
     cur : @parser.Statement,
-    labels : Array[(Int, Int)],
+    labels : Array[(Int32, Int32)],
   ) -> @parser.Statement raise {
     match cur.kind {
       Case(const_expr, inner) => {

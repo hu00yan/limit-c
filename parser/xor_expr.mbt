@@ -35,12 +35,12 @@ pub struct ExclusiveOrExpr {
 }
 
 ///|
-pub impl Eq for ExclusiveOrExpr with equal(self, other) {
+pub impl Eq for ExclusiveOrExpr with fn equal(self, other) {
   self.kind == other.kind
 }
 
 ///|
-pub impl Show for ExclusiveOrExpr with output(self, logger) {
+pub impl Show for ExclusiveOrExpr with fn output(self, logger) {
   logger.write_string(self.to_string(color=true))
 }
 
@@ -53,7 +53,7 @@ pub impl Show for ExclusiveOrExpr with output(self, logger) {
 /// `\{left}
 /// `\{right}
 /// ```
-pub fn ExclusiveOrExpr::to_string(self : Self, color? : Bool = true) -> String {
+pub fn ExclusiveOrExpr::to_string(self : Self, color~ : Bool = true) -> String {
   match self.kind {
     AndExpr(and_expr) => and_expr.to_string(color~)
     ExclusiveOrExpr(left, right) => {
@@ -84,10 +84,11 @@ pub fn ExclusiveOrExpr::to_string(self : Self, color? : Bool = true) -> String {
 }
 
 ///|
+#derive(Eq)
 pub enum ExclusiveOrExprKind {
   AndExpr(AndExpr)
   ExclusiveOrExpr(ExclusiveOrExpr, AndExpr)
-} derive(Eq)
+}
 
 ///|
 /// Parse an exclusive or expression from the given tokens.
@@ -104,7 +105,7 @@ pub enum ExclusiveOrExprKind {
 ///
 /// ## Example Usage
 ///
-/// ```mbt
+/// ```mbt nocheck
 /// let code = "x ^ y"
 /// let ctx = Context::new(code~, source_file="demo")
 /// ctx.add_var("x", CType::int())
@@ -185,7 +186,7 @@ pub fn ExclusiveOrExpr::is_constant(self : Self) -> Bool {
 }
 
 ///|
-pub fn ExclusiveOrExpr::eval_as_int(self : Self) -> Int raise ParseError {
+pub fn ExclusiveOrExpr::eval_as_int(self : Self) -> Int32 raise ParseError {
   match self.kind {
     AndExpr(and_expr) => and_expr.eval_as_int()
     ExclusiveOrExpr(left, right) => {
@@ -206,7 +207,7 @@ test "Exclusive Or Expr Parse Test" {
 
   // Setup variables
   let ctype_int = CType::int()
-  ctx
+  let _ = ctx
   ..add_var("x", ctype_int)
   ..add_var("y", ctype_int)
   ..add_var("a", ctype_int)
@@ -397,7 +398,7 @@ test "Exclusive Or Expr Parse Error Test" {
   let ctx_err1 = Context::new(code=code_err1)
   ctx_err1.add_var("f", CType::float())
   ctx_err1.add_var("i", CType::int())
-  let r = try? ctx_err1.parse_exclusive_or_expr(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_exclusive_or_expr(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: int ^ float (right operand is not integer)
@@ -405,7 +406,7 @@ test "Exclusive Or Expr Parse Error Test" {
   let ctx_err2 = Context::new(code=code_err2)
   ctx_err2.add_var("i", CType::int())
   ctx_err2.add_var("f", CType::float())
-  let r = try? ctx_err2.parse_exclusive_or_expr(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_exclusive_or_expr(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: double ^ int (left operand is not integer)
@@ -413,7 +414,7 @@ test "Exclusive Or Expr Parse Error Test" {
   let ctx_err3 = Context::new(code=code_err3)
   ctx_err3.add_var("d", CType::double())
   ctx_err3.add_var("i", CType::int())
-  let r = try? ctx_err3.parse_exclusive_or_expr(ctx_err3.tokens)
+  let r = try Ok(ctx_err3.parse_exclusive_or_expr(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: int ^ double (right operand is not integer)
@@ -421,7 +422,7 @@ test "Exclusive Or Expr Parse Error Test" {
   let ctx_err4 = Context::new(code=code_err4)
   ctx_err4.add_var("i", CType::int())
   ctx_err4.add_var("d", CType::double())
-  let r = try? ctx_err4.parse_exclusive_or_expr(ctx_err4.tokens)
+  let r = try Ok(ctx_err4.parse_exclusive_or_expr(ctx_err4.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: pointer ^ int (pointer is not integer)
@@ -430,7 +431,7 @@ test "Exclusive Or Expr Parse Error Test" {
   let int_ptr = CType::int().ptr_to()
   ctx_err5.add_var("p", int_ptr)
   ctx_err5.add_var("i", CType::int())
-  let r = try? ctx_err5.parse_exclusive_or_expr(ctx_err5.tokens)
+  let r = try Ok(ctx_err5.parse_exclusive_or_expr(ctx_err5.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: struct ^ int (struct is not integer)
@@ -443,7 +444,7 @@ test "Exclusive Or Expr Parse Error Test" {
   let point_struct = CType::struct_type("Point", point_fields)
   ctx_err6.add_var("s", point_struct)
   ctx_err6.add_var("i", CType::int())
-  let r = try? ctx_err6.parse_exclusive_or_expr(ctx_err6.tokens)
+  let r = try Ok(ctx_err6.parse_exclusive_or_expr(ctx_err6.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -516,13 +517,13 @@ test "ExclusiveOrExpr Constant Eval Test" {
   let rest = next_check_point(rest)
   let (xor_expr, rest) = ctx.parse_exclusive_or_expr(rest)
   assert_false(xor_expr.is_constant())
-  let r = try? xor_expr.eval_as_int()
+  let r = try Ok(xor_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: `15 ^ y` (contains variable, not constant)
   let rest = next_check_point(rest)
   let (xor_expr, _rest) = ctx.parse_exclusive_or_expr(rest)
   assert_false(xor_expr.is_constant())
-  let r = try? xor_expr.eval_as_int()
+  let r = try Ok(xor_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

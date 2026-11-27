@@ -9,7 +9,7 @@ pub struct Context {
   mut var_env : @env.Env[String, &@IR.Value]
   mut var_types : @env.Env[String, @parser.CType]
   mut tag_env : @env.Env[String, @IR.StructType]
-  mut struct_name_counter : Int
+  mut struct_name_counter : Int32
   mut current_func : @IR.Function?
   mut current_ret_ty : @parser.CType?
   break_stack : Array[@IR.BasicBlock]
@@ -22,7 +22,7 @@ pub struct Context {
 ///|
 pub struct SwitchCodegenCtx {
   switch_inst : @IR.SwitchInst
-  case_map : Map[Int, @IR.BasicBlock]
+  case_map : Map[Int32, @IR.BasicBlock]
   default_bb : @IR.BasicBlock
   exit_bb : @IR.BasicBlock
   mut active : Bool
@@ -180,7 +180,7 @@ pub fn Context::emit_global_decl(
       is_register~,
       is_thread_local~,
       name,
-      initializer
+      initializer,
     ) =>
       self.emit_global_variable_decl(
         ctype,

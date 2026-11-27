@@ -5,8 +5,8 @@ pub(all) struct Env[K, V] {
 }
 
 ///|
-pub fn[K, V] Env::new(parent? : Env[K, V]? = None) -> Env[K, V] {
-  Env::{ map: Map::new(), parent }
+pub fn[K, V] Env::new(parent~ : Env[K, V]? = None) -> Env[K, V] {
+  Env::{ map: Map::new(), parent, }
 }
 
 ///|

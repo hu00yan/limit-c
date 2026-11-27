@@ -32,24 +32,26 @@ fn main_err() -> Unit raise {
   let print_tokens : Ref[Bool] = @ref.new(false)
   let print_ast : Ref[Bool] = @ref.new(false)
   let expand_only : Ref[Bool] = @ref.new(false)
-  let spec : Array[(String, String, @ArgParser.Spec, String)] = [
-    ("--Expand", "-E", Set(expand_only), "Run the preprocessor only."),
-    (
-      "--print-tokens",
-      "-toks",
-      Set(print_tokens),
-      "Stop after lexing phase and print tokens.",
-    ),
-    (
-      "--print-ast",
-      "-ast",
-      Set(print_ast),
-      "Stop after parsing phase and print AST.",
-    ),
-    ("--output", "-o", Set_string(output), "Specify output file name."),
-  ]
   let args = @env.args()[1:].to_array()
-  @ArgParser.parse(spec, opt => other_options.push(opt), usage, args)
+  let mut i = 0
+  while i < args.length() {
+    let a = args[i]
+    match a {
+      "--Expand" | "-E" => expand_only.val = true
+      "--print-tokens" | "-toks" => print_tokens.val = true
+      "--print-ast" | "-ast" => print_ast.val = true
+      "--output" | "-o" => {
+        i += 1
+        output.val = args[i]
+      }
+      "--help" | "-h" => {
+        println(usage)
+        return
+      }
+      _ => other_options.push(a)
+    }
+    i += 1
+  }
   let files : Array[String] = Array::new()
   let print_tokens = print_tokens.val
   // let print_ast = print_ast.val
@@ -101,7 +103,6 @@ fn main_err() -> Unit raise {
 ///|
 fn main {
   main_err() catch {
-    @ArgParser.ErrorMsg(msg) => println(msg)
     NoInputFiles(msg) => {
       println(msg)
       panic()

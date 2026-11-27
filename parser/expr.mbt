@@ -37,17 +37,17 @@ pub struct Expr {
 }
 
 ///|
-pub impl Eq for Expr with equal(self, other) {
+pub impl Eq for Expr with fn equal(self, other) {
   self.assign_exprs == other.assign_exprs
 }
 
 ///|
-pub impl Show for Expr with output(self, logger) {
+pub impl Show for Expr with fn output(self, logger) {
   logger.write_string(self.to_string(color=true))
 }
 
 ///|
-pub fn Expr::to_string(self : Self, color? : Bool = true) -> String {
+pub fn Expr::to_string(self : Self, color~ : Bool = true) -> String {
   if self.assign_exprs.length() == 1 {
     return self.assign_exprs[0].to_string(color~)
   }
@@ -88,7 +88,7 @@ pub fn Expr::to_string(self : Self, color? : Bool = true) -> String {
 ///
 /// ## Example Usage
 ///
-/// ```mbt
+/// ```mbt nocheck
 /// let code = "i++, j++"
 /// let ctx = Context::new(code~, source_file="demo")
 /// ctx.add_var("i", CType::int())
@@ -154,7 +154,7 @@ pub fn Expr::is_constant(self : Self) -> Bool {
 }
 
 ///|
-pub fn Expr::eval_as_int(self : Self) -> Int raise ParseError {
+pub fn Expr::eval_as_int(self : Self) -> Int32 raise ParseError {
   if self.assign_exprs.length() == 0 {
     raise ParseError(
       self.tokens[0],
@@ -174,7 +174,7 @@ test "Expr Parse Test" {
   let ctx = Context::new(code~, source_file="demo")
 
   // Setup variables
-  ctx
+  let _ = ctx
   ..add_var("x", CType::int())
   ..add_var("y", CType::int())
   ..add_var("z", CType::int())
@@ -280,14 +280,14 @@ test "Expr Parse Error Test" {
   // Error test: empty expression
   let code_err1 = ""
   let ctx_err1 = Context::new(code=code_err1)
-  let r = try? ctx_err1.parse_expr(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_expr(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: comma without right-hand side
   let code_err2 = "x,"
   let ctx_err2 = Context::new(code=code_err2)
   ctx_err2.add_var("x", CType::int())
-  let r = try? ctx_err2.parse_expr(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_expr(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -300,7 +300,7 @@ test "Expr Eval Empty Internal Branch Test" {
     ctype: CType::int(),
     tokens: ctx.tokens[0:1],
   }
-  let r = try? expr.eval_as_int()
+  let r = try Ok(expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -312,7 +312,7 @@ test "Expr Eval Test" {
     #|10, 20, 30 ; 1 + 2, 3 * 4 ;
     #|x ; x, y ; x = 10, y = 20 ;
   let ctx = Context::new(code~, source_file="demo")
-  ctx..add_var("x", CType::int())..add_var("y", CType::int())
+  let _ = ctx..add_var("x", CType::int())..add_var("y", CType::int())
 
   // Parse and eval `42` (single value wrapped in Expr)
   let (expr, rest) = ctx.parse_expr(ctx.tokens)
@@ -341,20 +341,20 @@ test "Expr Eval Test" {
   let rest = next_check_point(rest)
   let (expr, rest) = ctx.parse_expr(rest)
   assert_false(expr.is_constant())
-  let r = try? expr.eval_as_int()
+  let r = try Ok(expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: comma expression with variable is not constant
   let rest = next_check_point(rest)
   let (expr, rest) = ctx.parse_expr(rest)
   assert_false(expr.is_constant())
-  let r = try? expr.eval_as_int()
+  let r = try Ok(expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: assignment in comma expression is not constant
   let rest = next_check_point(rest)
   let (expr, _rest) = ctx.parse_expr(rest)
   assert_false(expr.is_constant())
-  let r = try? expr.eval_as_int()
+  let r = try Ok(expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

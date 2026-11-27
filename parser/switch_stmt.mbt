@@ -54,17 +54,17 @@ pub struct SwitchStmt {
 }
 
 ///|
-pub impl Eq for SwitchStmt with equal(self, other) {
+pub impl Eq for SwitchStmt with fn equal(self, other) {
   self.expr == other.expr && self.body == other.body
 }
 
 ///|
-pub impl Show for SwitchStmt with output(self, logger) {
+pub impl Show for SwitchStmt with fn output(self, logger) {
   logger.write_string(self.to_string(color=true))
 }
 
 ///|
-pub fn SwitchStmt::to_string(self : Self, color? : Bool = true) -> String {
+pub fn SwitchStmt::to_string(self : Self, color~ : Bool = true) -> String {
   let prefix = if color {
     @color.taint("switch statement", Magenta)
   } else {
@@ -208,7 +208,7 @@ test "Switch Statement Parse Test" {
   let ctx = Context::new(code~, source_file="demo")
 
   // Setup variables
-  ctx
+  let _ = ctx
   ..add_var("x", CType::int())
   ..add_var("ch", CType::char())
   ..add_var("n", CType::int())
@@ -241,7 +241,7 @@ test "Switch Statement Parse Test" {
   // Let's use a simpler version for testing
   let code2 = "switch (ch) { case 'a': case 'e': x = 1; break; default: break; } ;"
   let ctx2 = Context::new(code=code2)
-  ctx2..add_var("ch", CType::char())..add_var("x", CType::int())
+  let _ = ctx2..add_var("ch", CType::char())..add_var("x", CType::int())
   let (switch_stmt, rest) = ctx2.parse_switch_statement(ctx2.tokens)
   inspect(
     switch_stmt.to_string(color~),
@@ -270,7 +270,7 @@ test "Switch Statement Parse Test" {
   // Parse `switch (n) { case 0: x = 0; break; case 1: x = 1; break; case 2: x = 2; break; }`
   let code3 = "switch (n) { case 0: x = 0; break; case 1: x = 1; break; case 2: x = 2; break; }"
   let ctx3 = Context::new(code=code3)
-  ctx3..add_var("n", CType::int())..add_var("x", CType::int())
+  let _ = ctx3..add_var("n", CType::int())..add_var("x", CType::int())
   let (switch_stmt, _rest) = ctx3.parse_switch_statement(ctx3.tokens)
   inspect(
     switch_stmt.to_string(color~),
@@ -310,26 +310,26 @@ test "Switch Statement Parse Error Test" {
   let code_err0 = "x"
   let ctx_err0 = Context::new(code=code_err0)
   ctx_err0.add_var("x", CType::int())
-  let r = try? ctx_err0.parse_switch_statement(ctx_err0.tokens)
+  let r = try Ok(ctx_err0.parse_switch_statement(ctx_err0.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: missing '(' after 'switch'
   let code_err1 = "switch x) {}"
   let ctx_err1 = Context::new(code=code_err1)
   ctx_err1.add_var("x", CType::int())
-  let r = try? ctx_err1.parse_switch_statement(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_switch_statement(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: missing ')' after expression
   let code_err2 = "switch (x {}"
   let ctx_err2 = Context::new(code=code_err2)
   ctx_err2.add_var("x", CType::int())
-  let r = try? ctx_err2.parse_switch_statement(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_switch_statement(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: invalid expression
   let code_err3 = "switch (?) {}"
   let ctx_err3 = Context::new(code=code_err3)
-  let r = try? ctx_err3.parse_switch_statement(ctx_err3.tokens)
+  let r = try Ok(ctx_err3.parse_switch_statement(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

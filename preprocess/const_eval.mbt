@@ -3,8 +3,8 @@ using @lexer {type TokenKind}
 
 ///|
 priv enum ConstantValue {
-  Int(Int)
-  UInt(UInt)
+  Int(Int32)
+  UInt(UInt32)
   Long(Int64)
   LongLong(Int64)
   ULong(UInt64)
@@ -355,8 +355,8 @@ fn ConstantValue::logical_or(
 
 ///|
 priv enum PrimExpr {
-  Int(Int)
-  UInt(UInt)
+  Int(Int32)
+  UInt(UInt32)
   Long(Int64)
   LongLong(Int64)
   ULong(UInt64)

@@ -52,7 +52,7 @@ pub struct ForStmt {
 }
 
 ///|
-pub impl Eq for ForStmt with equal(self, other) {
+pub impl Eq for ForStmt with fn equal(self, other) {
   self.init == other.init &&
   self.cond == other.cond &&
   self.update == other.update &&
@@ -60,18 +60,19 @@ pub impl Eq for ForStmt with equal(self, other) {
 }
 
 ///|
+#derive(Eq)
 pub enum ForInit {
   Expr(Expr)
   Declaration(Array[Declaration])
-} derive(Eq)
+}
 
 ///|
-pub impl Show for ForStmt with output(self, logger) {
+pub impl Show for ForStmt with fn output(self, logger) {
   logger.write_string(self.to_string(color=true))
 }
 
 ///|
-pub fn ForStmt::to_string(self : Self, color? : Bool = true) -> String {
+pub fn ForStmt::to_string(self : Self, color~ : Bool = true) -> String {
   let prefix = if color {
     @color.taint("for statement", Magenta)
   } else {
@@ -185,7 +186,7 @@ pub fn ForStmt::to_string(self : Self, color? : Bool = true) -> String {
 ///
 /// ## Example Usage
 ///
-/// ```mbt
+/// ```mbt nocheck
 /// let code = "for (i = 0; i < 10; i++) sum = sum + i;"
 /// let ctx = Context::new(code~, source_file="demo")
 /// ctx..add_var("i", CType::int())..add_var("sum", CType::int())
@@ -351,7 +352,7 @@ test "For Statement Parse Test" {
   let ctx = Context::new(code~, source_file="demo")
 
   // Setup variables
-  ctx
+  let _ = ctx
   ..add_var("i", CType::int())
   ..add_var("sum", CType::int())
   ..add_var("done", CType::int())
@@ -468,7 +469,7 @@ test "For Statement Parse Test" {
   let _rest = next_check_point(rest)
   let code_for_decl = "for (int j = 0; j < 10; j++) sum = sum + j; ;"
   let ctx_for_decl = Context::new(code=code_for_decl)
-  ctx_for_decl..add_var("sum", CType::int())
+  let _ = ctx_for_decl..add_var("sum", CType::int())
   let (for_stmt, _rest) = ctx_for_decl.parse_for_statement(ctx_for_decl.tokens)
   inspect(
     for_stmt.to_string(color~),
@@ -506,20 +507,20 @@ test "For Statement Parse Error Test" {
   let code_err1 = "for i = 0; i < 10; i++) {}"
   let ctx_err1 = Context::new(code=code_err1)
   ctx_err1.add_var("i", CType::int())
-  let r = try? ctx_err1.parse_for_statement(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_for_statement(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: missing ')' after for clauses
   let code_err2 = "for (i = 0; i < 10; i++ {}"
   let ctx_err2 = Context::new(code=code_err2)
   ctx_err2.add_var("i", CType::int())
-  let r = try? ctx_err2.parse_for_statement(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_for_statement(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: invalid expression in condition
   let code_err3 = "for (i = 0; ?; i++) {}"
   let ctx_err3 = Context::new(code=code_err3)
   ctx_err3.add_var("i", CType::int())
-  let r = try? ctx_err3.parse_for_statement(ctx_err3.tokens)
+  let r = try Ok(ctx_err3.parse_for_statement(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

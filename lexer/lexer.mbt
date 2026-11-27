@@ -8,7 +8,7 @@ pub(all) struct Context {
 
 ///|
 pub fn Context::new(code~ : String, source_file~ : String) -> Context {
-  Context::{ code, source_file, tokens: Array::new(), err_toks: Array::new() }
+  Context::{ code, source_file, tokens: Array::new(), err_toks: Array::new(), }
 }
 
 ///|
@@ -404,7 +404,7 @@ pub fn Context::tokenize(self : Self) -> Array[Token] {
       col += token_len
       continue rest
     }
-    ['0'..='9', ..] as code => {
+    ['0'..<='9', ..] as code => {
       let (token, rest) = self.lex_number_literal(
         code, source_file, line, col, idx,
       )
@@ -414,7 +414,7 @@ pub fn Context::tokenize(self : Self) -> Array[Token] {
       col += token_len
       continue rest
     }
-    ['a'..='z' | 'A'..='Z' | '_' | '$', ..] as code => {
+    ['a'..<='z' | 'A'..<='Z' | '_' | '$', ..] as code => {
       let (token, rest) = self.lex_identifier_or_keyword(
         code, source_file, line, col, idx,
       )
@@ -457,7 +457,7 @@ fn Context::lex_identifier_or_keyword(
 ) -> (Token, StringView) {
   ignore(self)
   lexmatch code {
-    ("[a-zA-Z_$][a-zA-Z0-9_$]*" as ident, rest) => {
+    (re"^[a-zA-Z_$][a-zA-Z0-9_$]*" as ident, after=rest) => {
       let raw_str = ident.to_string()
       let token_kind = match keywords.get(ident.to_string()) {
         Some(kw) => Keyword(kw)

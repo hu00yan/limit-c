@@ -37,12 +37,12 @@ pub struct AddiExpr {
 }
 
 ///|
-pub impl Eq for AddiExpr with equal(self, other) {
+pub impl Eq for AddiExpr with fn equal(self, other) {
   self.kind == other.kind
 }
 
 ///|
-pub impl Show for AddiExpr with output(self, logger) {
+pub impl Show for AddiExpr with fn output(self, logger) {
   logger.write_string(self.to_string(color=true))
 }
 
@@ -55,7 +55,7 @@ pub impl Show for AddiExpr with output(self, logger) {
 /// `\{left}
 /// `\{right}
 /// ```
-pub fn AddiExpr::to_string(self : Self, color? : Bool = true) -> String {
+pub fn AddiExpr::to_string(self : Self, color~ : Bool = true) -> String {
   match self.kind {
     MultiExpr(multi_expr) => multi_expr.to_string(color~)
     AddExpr(left, right) | SubExpr(left, right) => {
@@ -91,11 +91,12 @@ pub fn AddiExpr::to_string(self : Self, color? : Bool = true) -> String {
 }
 
 ///|
+#derive(Eq)
 pub enum AddiExprKind {
   MultiExpr(MultiExpr)
   AddExpr(AddiExpr, MultiExpr)
   SubExpr(AddiExpr, MultiExpr)
-} derive(Eq)
+}
 
 ///|
 /// Parse an additive expression from the given tokens.
@@ -113,7 +114,7 @@ pub enum AddiExprKind {
 ///
 /// ## Example Usage
 ///
-/// ```mbt
+/// ```mbt nocheck
 /// let code = "x + y"
 /// let ctx = Context::new(code~, source_file="demo")
 /// ctx.add_var("x", CType::int())
@@ -212,7 +213,7 @@ pub fn AddiExpr::is_constant(self : Self) -> Bool {
 }
 
 ///|
-pub fn AddiExpr::eval_as_int(self : Self) -> Int raise ParseError {
+pub fn AddiExpr::eval_as_int(self : Self) -> Int32 raise ParseError {
   match self.kind {
     MultiExpr(multi_expr) => multi_expr.eval_as_int()
     AddExpr(left, right) => {
@@ -238,7 +239,7 @@ test "Additive Expr Parse Test" {
 
   // Setup variables
   let ctype_int = CType::int()
-  ctx
+  let _ = ctx
   ..add_var("x", ctype_int)
   ..add_var("y", ctype_int)
   ..add_var("a", ctype_int)
@@ -434,7 +435,7 @@ test "Additive Expr Error Test" {
   let point_struct = CType::struct_type("Point", point_fields)
   ctx_err1.add_var("p1", point_struct)
   ctx_err1.add_var("p2", point_struct)
-  let r = try? ctx_err1.parse_addi_expr(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_addi_expr(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: struct - struct (incompatible types)
@@ -447,7 +448,7 @@ test "Additive Expr Error Test" {
   let point_struct = CType::struct_type("Point", point_fields)
   ctx_err2.add_var("p1", point_struct)
   ctx_err2.add_var("p2", point_struct)
-  let r = try? ctx_err2.parse_addi_expr(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_addi_expr(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: void + int (incompatible types)
@@ -455,7 +456,7 @@ test "Additive Expr Error Test" {
   let ctx_err3 = Context::new(code=code_err3)
   ctx_err3.add_var("v", CType::void_())
   ctx_err3.add_var("x", CType::int())
-  let r = try? ctx_err3.parse_addi_expr(ctx_err3.tokens)
+  let r = try Ok(ctx_err3.parse_addi_expr(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: pointer + pointer (invalid addition)
@@ -464,7 +465,7 @@ test "Additive Expr Error Test" {
   let int_ptr = CType::int().ptr_to()
   ctx_err4.add_var("p", int_ptr)
   ctx_err4.add_var("q", int_ptr)
-  let r = try? ctx_err4.parse_addi_expr(ctx_err4.tokens)
+  let r = try Ok(ctx_err4.parse_addi_expr(ctx_err4.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -537,13 +538,13 @@ test "Additive Expr Constant Eval Test" {
   let rest = next_check_point(rest)
   let (addi_expr, rest) = ctx.parse_addi_expr(rest)
   assert_false(addi_expr.is_constant())
-  let r = try? addi_expr.eval_as_int()
+  let r = try Ok(addi_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: `10 - y` (contains variable, not constant)
   let rest = next_check_point(rest)
   let (addi_expr, _rest) = ctx.parse_addi_expr(rest)
   assert_false(addi_expr.is_constant())
-  let r = try? addi_expr.eval_as_int()
+  let r = try Ok(addi_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

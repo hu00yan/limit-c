@@ -12,5 +12,4 @@ pub fn Context::emit_compound_stmt(
     }
   }
   let _ = self.exit_scope()
-
 }

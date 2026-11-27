@@ -37,17 +37,17 @@ fn Context::lex_number_literal(
   lexmatch code with longest {
     // Case 1. Hexadecimal floating-point literal
     (
-      "0[xX]"
-      ("([0-9a-fA-F]+\.?[0-9a-fA-F]*|\.[0-9a-fA-F]+)[pP][\+\-]?[0-9]+" as hf)
-      ("[fFlL]?" as s),
-      rest
+      re"^0[xX]" +
+      (re"([0-9a-fA-F]+\.?[0-9a-fA-F]*|\.[0-9a-fA-F]+)[pP][\+\-]?[0-9]+" as hf) +
+      (re"[fFlL]?" as s),
+      after=rest
     ) => {
       let raw_str_builder = StringBuilder::new()
       raw_str_builder.write_string(hf.to_string())
       raw_str_builder.write_string(s.to_string())
       let raw_str = raw_str_builder.to_string()
       println("Hex float literal: '\{hf}'")
-      let (number, err_msg) = try @strconv.parse_double(hf) catch {
+      let (number, err_msg) = try @string.parse_double(hf) catch {
         _ => (0.0, "Invalid hexadecimal floating-point literal")
       } noraise {
         n => (n, "")
@@ -64,15 +64,15 @@ fn Context::lex_number_literal(
     }
     // Case 2-1. Decimal floating-point literal with decimal point
     (
-      ("([0-9]+\.[0-9]*|[0-9]*\.[0-9]+)([eE][\+\-]?[0-9]+)?" as df_dot)
-      ("[fFlL]?" as s),
-      rest
+      (re"^([0-9]+\.[0-9]*|[0-9]*\.[0-9]+)([eE][\+\-]?[0-9]+)?" as df_dot) +
+      (re"[fFlL]?" as s),
+      after=rest
     ) => {
       let raw_str_builder = StringBuilder::new()
       raw_str_builder.write_string(df_dot.to_string())
       raw_str_builder.write_string(s.to_string())
       let raw_str = raw_str_builder.to_string()
-      let (number, err_msg) = try @strconv.parse_double(df_dot) catch {
+      let (number, err_msg) = try @string.parse_double(df_dot) catch {
         _ => (0.0, "Invalid decimal floating-point literal")
       } noraise {
         n => (n, "")
@@ -88,12 +88,12 @@ fn Context::lex_number_literal(
       (token, rest)
     }
     // Case 2-2: Decimal floating-point literal with exponent
-    (("[0-9]+[eE][\+\-]?[0-9]+" as df_exp) ("[fFlL]?" as s), rest) => {
+    ((re"^[0-9]+[eE][\+\-]?[0-9]+" as df_exp) + (re"[fFlL]?" as s), after=rest) => {
       let raw_str_builder = StringBuilder::new()
       raw_str_builder.write_string(df_exp.to_string())
       raw_str_builder.write_string(s.to_string())
       let raw_str = raw_str_builder.to_string()
-      let (number, err_msg) = try @strconv.parse_double(df_exp) catch {
+      let (number, err_msg) = try @string.parse_double(df_exp) catch {
         _ => (0.0, "Invalid decimal floating-point literal")
       } noraise {
         n => (n, "")
@@ -109,12 +109,7 @@ fn Context::lex_number_literal(
       (token, rest)
     }
     // Case 3. Hexadecimal integer literal
-    (
-      "0[xX]"
-      ("[0-9a-fA-F]+" as h)
-      ("(ull|ULL|llu|LLU|ul|UL|lu|LU|ll|LL|u|U|l|L)?" as s),
-      rest
-    ) => {
+    (re"^0[xX]" + (re"[0-9a-fA-F]+" as h) + (re"(ull|ULL|llu|LLU|ul|UL|lu|LU|ll|LL|u|U|l|L)?" as s), after=rest) => {
       let raw_str_builder = StringBuilder::new()
       raw_str_builder.write_string("0x")
       raw_str_builder.write_string(h.to_string())
@@ -136,12 +131,7 @@ fn Context::lex_number_literal(
       (token, rest)
     }
     // Case 4. Binary integer literal
-    (
-      "0[bB]"
-      ("[01]+" as b)
-      ("(ull|ULL|llu|LLU|ul|UL|lu|LU|ll|LL|u|U|l|L)?" as s),
-      rest
-    ) => {
+    (re"^0[bB]" + (re"[01]+" as b) + (re"(ull|ULL|llu|LLU|ul|UL|lu|LU|ll|LL|u|U|l|L)?" as s), after=rest) => {
       let raw_str_builder = StringBuilder::new()
       raw_str_builder.write_string("0b")
       raw_str_builder.write_string(b.to_string())
@@ -163,11 +153,7 @@ fn Context::lex_number_literal(
       (token, rest)
     }
     // Case 5. Octal integer literal
-    (
-      ("0[0-7]+" as o)
-      ("(ull|ULL|llu|LLU|ul|UL|lu|LU|ll|LL|u|U|l|L)?" as s),
-      rest
-    ) => {
+    ((re"^0[0-7]+" as o) + (re"(ull|ULL|llu|LLU|ul|UL|lu|LU|ll|LL|u|U|l|L)?" as s), after=rest) => {
       let raw_str_builder = StringBuilder::new()
       raw_str_builder.write_string(o.to_string())
       raw_str_builder.write_string(s.to_string())
@@ -188,11 +174,7 @@ fn Context::lex_number_literal(
       (token, rest)
     }
     // Case 6. Decimal integer literal
-    (
-      ("([1-9][0-9]*|0)" as d)
-      ("(ull|ULL|llu|LLU|ul|UL|lu|LU|ll|LL|u|U|l|L)?" as s),
-      rest
-    ) => {
+    ((re"^([1-9][0-9]*|0)" as d) + (re"(ull|ULL|llu|LLU|ul|UL|lu|LU|ll|LL|u|U|l|L)?" as s), after=rest) => {
       let raw_str_builder = StringBuilder::new()
       raw_str_builder.write_string(d.to_string())
       raw_str_builder.write_string(s.to_string())

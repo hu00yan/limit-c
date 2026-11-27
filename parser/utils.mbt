@@ -22,8 +22,8 @@ pub fn next_check_point(tokens : ArrayView[Token]) -> ArrayView[Token] {
 /// Modify this function is ok.
 pub fn format_lines(
   lines : Iter[StringView],
-  head_with? : String = "└-",
-  continue_with? : String = "│ ",
+  head_with~ : String = "└-",
+  continue_with~ : String = "│ ",
 ) -> String {
   let sb = StringBuilder::new()
   let strs = []

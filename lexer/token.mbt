@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 pub enum Keyword {
   // Keywords
   Void
@@ -49,10 +50,10 @@ pub enum Keyword {
   Generic
   Attribute // __attribute__
   BuiltinOffsetof // __builtin_offsetof
-} derive(Eq)
+}
 
 ///|
-pub impl Show for Keyword with output(self, logger) {
+pub impl Show for Keyword with fn output(self, logger) {
   match self {
     Void => logger.write_string("void")
     Char => logger.write_string("char")
@@ -106,6 +107,7 @@ pub impl Show for Keyword with output(self, logger) {
 }
 
 ///|
+#derive(Eq)
 pub enum TokenKind {
   Keyword(Keyword)
 
@@ -125,10 +127,10 @@ pub enum TokenKind {
   Ellipsis // ...
   Question // ?
   Identifier(String)
-  Int(Int)
+  Int(Int32)
   Long(Int64)
   LongLong(Int64)
-  UInt(UInt)
+  UInt(UInt32)
   ULong(UInt64)
   ULongLong(UInt64)
   Float(Float)
@@ -141,10 +143,10 @@ pub enum TokenKind {
   Hash // #
   Hash2 // ##
   EOF
-} derive(Eq)
+}
 
 ///|
-pub impl Show for TokenKind with output(self, logger) {
+pub impl Show for TokenKind with fn output(self, logger) {
   match self {
     Keyword(k) => logger.write_object(k)
     Bracket(c) => logger.write_char(c)
@@ -218,9 +220,9 @@ pub fn TokenKind::detail(self : Self) -> String {
 pub struct Token {
   kind : TokenKind
   source_file : String
-  line : Int
-  col : Int
-  idx : Int
+  line : Int32
+  col : Int32
+  idx : Int32
   raw : String
   err_msg : String
 }
@@ -231,7 +233,7 @@ pub fn dummy_eof() -> Token {
 }
 
 ///|
-pub fn dummy_long(val : Int64, raw? : String = "") -> Token {
+pub fn dummy_long(val : Int64, raw~ : String = "") -> Token {
   Token::new(Long(val), "", 0, 0, 0, raw)
 }
 
@@ -241,8 +243,8 @@ pub fn dummy_long(val : Int64, raw? : String = "") -> Token {
 pub fn token_like(
   template : Token,
   kind : TokenKind,
-  raw? : String = "",
-  err_msg? : String = "",
+  raw~ : String = "",
+  err_msg~ : String = "",
 ) -> Token {
   let { source_file, line, col, idx, .. } = template
   Token::new(kind, source_file, line, col, idx, raw, err_msg~)
@@ -255,7 +257,7 @@ pub fn string_token_like(template : Token, value : String) -> Token {
 }
 
 ///|
-pub impl Show for Token with output(self, logger) {
+pub impl Show for Token with fn output(self, logger) {
   logger.write_string(self.detail())
 }
 //
@@ -269,13 +271,13 @@ pub fn Token::detail(self : Self) -> String {
 fn Token::new(
   kind : TokenKind,
   source_file : String,
-  line : Int,
-  col : Int,
-  idx : Int,
+  line : Int32,
+  col : Int32,
+  idx : Int32,
   raw : String,
-  err_msg? : String = "",
+  err_msg~ : String = "",
 ) -> Token {
-  Token::{ kind, source_file, line, col, idx, raw, err_msg }
+  Token::{ kind, source_file, line, col, idx, raw, err_msg, }
 }
 
 ///|

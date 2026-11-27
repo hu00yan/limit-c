@@ -1,0 +1,8 @@
+import {
+  "Kaida-Amethyst/mbtcc/parser",
+  "Kaida-Amethyst/mbtcc/lexer",
+}
+
+options(
+  "is-main": true,
+)

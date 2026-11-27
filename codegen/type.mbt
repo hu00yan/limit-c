@@ -23,7 +23,10 @@ pub fn Context::ctype_kind_to_llvm_type(
     Ptr(_) => llvm_ctx.getPtrTy()
     Struct(name, fields) =>
       if name == "" && fields.length() == 0 {
-        llvm_ctx.getArrayType(llvm_ctx.getInt8Ty(), 0).asTypeEnum().asTypeClass()
+        llvm_ctx
+        .getArrayType(llvm_ctx.getInt8Ty(), 0)
+        .asTypeEnum()
+        .asTypeClass()
       } else if name == "" {
         let elem_tys : Array[&@IR.Type] = Array::new()
         for f in fields {
@@ -45,7 +48,11 @@ pub fn Context::ctype_kind_to_llvm_type(
             let id = self.struct_name_counter
             self.struct_name_counter = id + 1
             let llvm_name = "\{name}.\{id}"
-            let ty = llvm_ctx.getStructType(elem_tys, name=llvm_name, isPacked=false)
+            let ty = llvm_ctx.getStructType(
+              elem_tys,
+              name=llvm_name,
+              isPacked=false,
+            )
             self.tag_env.set(name, ty)
             ty
           }
@@ -130,8 +137,8 @@ fn Context::cast_value_to_ctype(
     let target_ty = self.ctype_to_llvm_type(to_ctype)
     let to_int_ty = target_ty.tryAsIntType().unwrap()
     let from_ty = val.getType().tryAsIntType().unwrap()
-    let from_width = from_ty.getBitWidth()
-    let to_width = to_int_ty.getBitWidth()
+    let from_width = @IR.PrimitiveType::getBitWidth(from_ty)
+    let to_width = @IR.PrimitiveType::getBitWidth(to_int_ty)
     if from_width == to_width {
       val
     } else if from_width < to_width {
@@ -162,8 +169,8 @@ fn Context::cast_value_to_ctype(
   } else if is_floating_kind(from_kind) && is_floating_kind(to_kind) {
     let target_ty = self.ctype_to_llvm_type(to_ctype).tryAsFPType().unwrap()
     let from_ty = val.getType().tryAsFPType().unwrap()
-    let from_width = from_ty.getBitWidth()
-    let to_width = target_ty.getBitWidth()
+    let from_width = @IR.PrimitiveType::getBitWidth(from_ty)
+    let to_width = @IR.PrimitiveType::getBitWidth(target_ty)
     if from_width == to_width {
       val
     } else if from_width < to_width {
@@ -180,7 +187,7 @@ fn Context::cast_value_to_ctype(
     let i64_ty = self.llvm_ctx.getInt64Ty()
     let i64_tc = i64_ty.asTypeEnum().asTypeClass()
     let from_ty = val.getType().tryAsIntType().unwrap()
-    let from_width = from_ty.getBitWidth()
+    let from_width = @IR.PrimitiveType::getBitWidth(from_ty)
     let v64 = if from_width == 64 {
       val
     } else if from_width < 64 {

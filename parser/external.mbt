@@ -50,19 +50,19 @@ pub struct ExternalDeclaration {
 }
 
 ///|
-pub impl Eq for ExternalDeclaration with equal(self, other) {
+pub impl Eq for ExternalDeclaration with fn equal(self, other) {
   self.kind == other.kind
 }
 
 ///|
-pub impl Show for ExternalDeclaration with output(self, logger) {
+pub impl Show for ExternalDeclaration with fn output(self, logger) {
   logger.write_string(self.to_string(color=true))
 }
 
 ///|
 pub fn ExternalDeclaration::to_string(
   self : Self,
-  color? : Bool = true,
+  color~ : Bool = true,
 ) -> String {
   match self.kind {
     FunctionDefinition(func_def) => func_def.to_string(color~)
@@ -71,10 +71,11 @@ pub fn ExternalDeclaration::to_string(
 }
 
 ///|
+#derive(Eq)
 pub enum ExternalDeclarationKind {
   FunctionDefinition(FunctionDefinition)
   Declaration(Declaration)
-} derive(Eq)
+}
 
 ///|
 pub struct FunctionDefinition {
@@ -87,7 +88,7 @@ pub struct FunctionDefinition {
 }
 
 ///|
-pub impl Eq for FunctionDefinition with equal(self, other) {
+pub impl Eq for FunctionDefinition with fn equal(self, other) {
   self.name == other.name &&
   self.params == other.params &&
   self.ret_ty == other.ret_ty &&
@@ -97,14 +98,14 @@ pub impl Eq for FunctionDefinition with equal(self, other) {
 }
 
 ///|
-pub impl Show for FunctionDefinition with output(self, logger) {
+pub impl Show for FunctionDefinition with fn output(self, logger) {
   logger.write_string(self.to_string(color=true))
 }
 
 ///|
 pub fn FunctionDefinition::to_string(
   self : Self,
-  color? : Bool = true,
+  color~ : Bool = true,
 ) -> String {
   let storage_str = if self.is_static { "static " } else { "" }
   let prefix = if color {
@@ -164,7 +165,7 @@ pub fn FunctionDefinition::to_string(
 ///
 /// ## Example Usage
 ///
-/// ```mbt
+/// ```mbt nocheck
 /// let code = "int add(int a, int b) { return a + b; }"
 /// let ctx = Context::new(code~, source_file="demo")
 /// let (ext_decls, rest) = ctx.parse_external_declaration(ctx.tokens)
@@ -243,7 +244,7 @@ pub fn Context::parse_external_declaration(
         is_register~,
         is_thread_local~,
         name,
-        initializer
+        initializer,
       ) else {
       raise ParseError(
         init_tokens[0],
@@ -301,7 +302,7 @@ pub fn Context::parse_external_declaration(
     // This is a normal declaration, consume the semicolon
     let ext_decls = decls.map(fn(decl) {
       let decl_tokens = decl.tokens
-      ExternalDeclaration::{ kind: Declaration(decl), tokens: decl_tokens }
+      ExternalDeclaration::{ kind: Declaration(decl), tokens: decl_tokens, }
     })
     return (ext_decls, rest)
   } else {
@@ -371,36 +372,36 @@ test "External Declaration Parse Error Test" {
   // Error test: function definition missing body
   let code_err1 = "int add(int a, int b)"
   let ctx_err1 = Context::new(code=code_err1)
-  let r = try? ctx_err1.parse_external_declaration(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_external_declaration(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: variable cannot have body
   let code_err2 = "int x {}"
   let ctx_err2 = Context::new(code=code_err2)
-  let r = try? ctx_err2.parse_external_declaration(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_external_declaration(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: function with initializer
   let code_err3 = "int add(int a, int b) = 0 {}"
   let ctx_err3 = Context::new(code=code_err3)
-  let r = try? ctx_err3.parse_external_declaration(ctx_err3.tokens)
+  let r = try Ok(ctx_err3.parse_external_declaration(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: function definition must have exactly one declarator
   let code_err4 = "int f(), g() { return 0; }"
   let ctx_err4 = Context::new(code=code_err4)
-  let r = try? ctx_err4.parse_external_declaration(ctx_err4.tokens)
+  let r = try Ok(ctx_err4.parse_external_declaration(ctx_err4.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: function definition cannot have extern/register/_Thread_local
   let code_err5 = "extern int f() { return 0; }"
   let ctx_err5 = Context::new(code=code_err5)
-  let r = try? ctx_err5.parse_external_declaration(ctx_err5.tokens)
+  let r = try Ok(ctx_err5.parse_external_declaration(ctx_err5.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: only function declarations can have body
   let code_err6 = "int y { return; }"
   let ctx_err6 = Context::new(code=code_err6)
-  let r = try? ctx_err6.parse_external_declaration(ctx_err6.tokens)
+  let r = try Ok(ctx_err6.parse_external_declaration(ctx_err6.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

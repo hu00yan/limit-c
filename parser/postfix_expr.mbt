@@ -46,17 +46,17 @@ pub struct PostfixExpr {
 }
 
 ///|
-pub impl Eq for PostfixExpr with equal(self, other) {
+pub impl Eq for PostfixExpr with fn equal(self, other) {
   self.kind == other.kind
 }
 
 ///|
-pub impl Show for PostfixExpr with output(self, logger) {
+pub impl Show for PostfixExpr with fn output(self, logger) {
   logger.write_string(self.to_string(color=true))
 }
 
 ///|
-pub fn PostfixExpr::to_string(self : Self, color? : Bool = true) -> String {
+pub fn PostfixExpr::to_string(self : Self, color~ : Bool = true) -> String {
   let prefix = match self.kind {
     PrimExpr(_) => ""
     ArrayAccess(_) => "array access []"
@@ -146,6 +146,7 @@ pub fn PostfixExpr::to_string(self : Self, color? : Bool = true) -> String {
 }
 
 ///|
+#derive(Eq)
 pub enum PostfixExprKind {
   PrimExpr(PrimExpr)
   ArrayAccess(PostfixExpr, Expr)
@@ -155,7 +156,7 @@ pub enum PostfixExprKind {
   PostInc(PostfixExpr)
   PostDec(PostfixExpr)
   // TypeInit(TypeName, Array[Initializer])
-} derive(Eq)
+}
 
 ///|
 /// Parse a postfix expression from the given tokens.
@@ -178,7 +179,7 @@ pub enum PostfixExprKind {
 ///
 /// ## Example Usage
 ///
-/// ```mbt
+/// ```mbt nocheck
 /// let code = "i++"
 /// let ctx = Context::new(code~, source_file="demo")
 /// ctx.add_var("i", CType::int())
@@ -408,7 +409,7 @@ pub fn PostfixExpr::is_constant(self : Self) -> Bool {
 }
 
 ///|
-pub fn PostfixExpr::eval_as_int(self : Self) -> Int raise ParseError {
+pub fn PostfixExpr::eval_as_int(self : Self) -> Int32 raise ParseError {
   match self.kind {
     PrimExpr(prim_expr) => prim_expr.eval_as_int()
     ArrayAccess(_)
@@ -707,25 +708,25 @@ test "Postfix Expr Parse Test" {
 
   // Parse `p.z`
   let rest = next_check_point(rest)
-  let r = try? ctx.parse_postfix_expr(rest)
+  let r = try Ok(ctx.parse_postfix_expr(rest)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // adust rest to skip invalid `p.z`
   let rest = next_check_point(rest)
   assert_true(rest[0].kind is Identifier("p2"))
-  let r = try? ctx.parse_postfix_expr(rest)
+  let r = try Ok(ctx.parse_postfix_expr(rest)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // adust rest to skip invalid `p2->zz`
   let rest = next_check_point(rest)
   assert_true(rest[0].kind is Identifier("p"))
-  let r = try? ctx.parse_postfix_expr(rest)
+  let r = try Ok(ctx.parse_postfix_expr(rest)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // adust rest to skip invalid `p++`
   let rest = next_check_point(rest)
   assert_true(rest[0].kind is Identifier("p"))
-  let r = try? ctx.parse_postfix_expr(rest)
+  let r = try Ok(ctx.parse_postfix_expr(rest)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -735,14 +736,14 @@ test "Postfix Expr Error Test" {
   let code_err0 = "x[0]"
   let ctx_err0 = Context::new(code=code_err0)
   ctx_err0.add_var("x", CType::int())
-  let r = try? ctx_err0.parse_postfix_expr(ctx_err0.tokens)
+  let r = try Ok(ctx_err0.parse_postfix_expr(ctx_err0.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: function call on non-function type
   let code_err0_2 = "x()"
   let ctx_err0_2 = Context::new(code=code_err0_2)
   ctx_err0_2.add_var("x", CType::int())
-  let r = try? ctx_err0_2.parse_postfix_expr(ctx_err0_2.tokens)
+  let r = try Ok(ctx_err0_2.parse_postfix_expr(ctx_err0_2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: member access on type without field
@@ -754,7 +755,7 @@ test "Postfix Expr Error Test" {
   ]
   let point_struct = CType::struct_type("Point", point_fields)
   ctx_err1.add_var("p", point_struct)
-  let r = try? ctx_err1.parse_postfix_expr(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_postfix_expr(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: pointer member access on type without field
@@ -767,7 +768,7 @@ test "Postfix Expr Error Test" {
   let point_struct = CType::struct_type("Point", point_fields)
   let point_ptr = point_struct.ptr_to()
   ctx_err2.add_var("p2", point_ptr)
-  let r = try? ctx_err2.parse_postfix_expr(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_postfix_expr(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: post-increment on struct type
@@ -779,7 +780,7 @@ test "Postfix Expr Error Test" {
   ]
   let point_struct = CType::struct_type("Point", point_fields)
   ctx_err3.add_var("p", point_struct)
-  let r = try? ctx_err3.parse_postfix_expr(ctx_err3.tokens)
+  let r = try Ok(ctx_err3.parse_postfix_expr(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: post-decrement on struct type
@@ -791,7 +792,7 @@ test "Postfix Expr Error Test" {
   ]
   let point_struct = CType::struct_type("Point", point_fields)
   ctx_err4.add_var("p", point_struct)
-  let r = try? ctx_err4.parse_postfix_expr(ctx_err4.tokens)
+  let r = try Ok(ctx_err4.parse_postfix_expr(ctx_err4.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: missing closing ']' after array index
@@ -806,7 +807,7 @@ test "Postfix Expr Error Test" {
     tokens: [],
   }
   ctx_err5.add_var("arr", arr_type)
-  let r = try? ctx_err5.parse_postfix_expr(ctx_err5.tokens)
+  let r = try Ok(ctx_err5.parse_postfix_expr(ctx_err5.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: invalid function argument list (missing comma)
@@ -821,7 +822,7 @@ test "Postfix Expr Error Test" {
     tokens: [],
   }
   ctx_err6.add_var("foo", foo_func_type)
-  let r = try? ctx_err6.parse_postfix_expr(ctx_err6.tokens)
+  let r = try Ok(ctx_err6.parse_postfix_expr(ctx_err6.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -885,48 +886,48 @@ test "PostfixExpr Constant Eval Test" {
   let rest = next_check_point(rest)
   let (postfix_expr, rest) = ctx.parse_postfix_expr(rest)
   assert_false(postfix_expr.is_constant())
-  let r = try? postfix_expr.eval_as_int()
+  let r = try Ok(postfix_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: post-increment is not constant
   let rest = next_check_point(rest)
   let (postfix_expr, rest) = ctx.parse_postfix_expr(rest)
   assert_false(postfix_expr.is_constant())
-  let r = try? postfix_expr.eval_as_int()
+  let r = try Ok(postfix_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: post-decrement is not constant
   let rest = next_check_point(rest)
   let (postfix_expr, rest) = ctx.parse_postfix_expr(rest)
   assert_false(postfix_expr.is_constant())
-  let r = try? postfix_expr.eval_as_int()
+  let r = try Ok(postfix_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: member access is not constant
   let rest = next_check_point(rest)
   let (postfix_expr, rest) = ctx.parse_postfix_expr(rest)
   assert_false(postfix_expr.is_constant())
-  let r = try? postfix_expr.eval_as_int()
+  let r = try Ok(postfix_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: pointer member access is not constant
   let rest = next_check_point(rest)
   let (postfix_expr, rest) = ctx.parse_postfix_expr(rest)
   assert_false(postfix_expr.is_constant())
-  let r = try? postfix_expr.eval_as_int()
+  let r = try Ok(postfix_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: array access is not constant
   let rest = next_check_point(rest)
   let (postfix_expr, rest) = ctx.parse_postfix_expr(rest)
   assert_false(postfix_expr.is_constant())
-  let r = try? postfix_expr.eval_as_int()
+  let r = try Ok(postfix_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: function call is not constant
   let rest = next_check_point(rest)
   let (postfix_expr, _rest) = ctx.parse_postfix_expr(rest)
   assert_false(postfix_expr.is_constant())
-  let r = try? postfix_expr.eval_as_int()
+  let r = try Ok(postfix_expr.eval_as_int()) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

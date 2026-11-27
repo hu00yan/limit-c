@@ -37,17 +37,17 @@ pub struct WhileStmt {
 }
 
 ///|
-pub impl Eq for WhileStmt with equal(self, other) {
+pub impl Eq for WhileStmt with fn equal(self, other) {
   self.cond == other.cond && self.body == other.body
 }
 
 ///|
-pub impl Show for WhileStmt with output(self, logger) {
+pub impl Show for WhileStmt with fn output(self, logger) {
   logger.write_string(self.to_string(color=true))
 }
 
 ///|
-pub fn WhileStmt::to_string(self : Self, color? : Bool = true) -> String {
+pub fn WhileStmt::to_string(self : Self, color~ : Bool = true) -> String {
   let prefix = if color {
     @color.taint("while statement", Magenta)
   } else {
@@ -85,7 +85,7 @@ pub fn WhileStmt::to_string(self : Self, color? : Bool = true) -> String {
 ///
 /// ## Example Usage
 ///
-/// ```mbt
+/// ```mbt nocheck
 /// let code = "while (i < 10) i++;"
 /// let ctx = Context::new(code~, source_file="demo")
 /// ctx.add_var("i", CType::int())
@@ -181,7 +181,7 @@ test "While Statement Parse Test" {
   let ctx = Context::new(code~, source_file="demo")
 
   // Setup variables
-  ctx
+  let _ = ctx
   ..add_var("i", CType::int())
   ..add_var("done", CType::int())
   ..add_var("x", CType::int())
@@ -258,19 +258,19 @@ test "While Statement Parse Error Test" {
   let code_err1 = "while i < 10) {}"
   let ctx_err1 = Context::new(code=code_err1)
   ctx_err1.add_var("i", CType::int())
-  let r = try? ctx_err1.parse_while_statement(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_while_statement(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: missing ')' after condition
   let code_err2 = "while (i < 10 {}"
   let ctx_err2 = Context::new(code=code_err2)
   ctx_err2.add_var("i", CType::int())
-  let r = try? ctx_err2.parse_while_statement(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_while_statement(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // Error test: invalid expression in condition
   let code_err3 = "while (?) {}"
   let ctx_err3 = Context::new(code=code_err3)
-  let r = try? ctx_err3.parse_while_statement(ctx_err3.tokens)
+  let r = try Ok(ctx_err3.parse_while_statement(ctx_err3.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }

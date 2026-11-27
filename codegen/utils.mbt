@@ -1,6 +1,6 @@
 ///|
 #callsite(autofill(loc))
-fn[T] codegen_unreachable(loc~ : SourceLoc, msg? : String = "") -> T {
+fn[T] codegen_unreachable(loc~ : SourceLoc, msg~ : String = "") -> T {
   println("Compiler ICE: reached unreachable code: \{loc}")
   if !msg.is_empty() {
     println("  - \{msg}")
@@ -79,7 +79,9 @@ fn Context::emit_array_access_ptr(
           (elem_ptr, elem_ty)
         }
         _ =>
-          raise SemanticError("Array subscript target is not an array or pointer")
+          raise SemanticError(
+            "Array subscript target is not an array or pointer",
+          )
       }
   }
 }
@@ -88,7 +90,7 @@ fn Context::emit_array_access_ptr(
 fn struct_field_index_and_type(
   ty : @parser.CType,
   field_name : String,
-) -> (Int, @parser.CType) raise {
+) -> (Int32, @parser.CType) raise {
   let fields = match ty.dataKind {
     Struct(_, fields) => fields
     Union(_, fields) => fields
@@ -175,7 +177,6 @@ fn Context::emit_initializer_list_to_ptr(
             let raw = self.emit_assign_expr(ae)
             let v = self.cast_value_to_ctype(raw, ae.ctype, fty)
             let _ = self.builder.createStore(v, field_ptr)
-
           }
           InitializerList(inner) =>
             self.emit_initializer_list_to_ptr(field_ptr, fty, inner)

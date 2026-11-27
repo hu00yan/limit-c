@@ -4,19 +4,20 @@ pub suberror ParseError {
 }
 
 ///|
-pub impl Show for ParseError with output(self, logger) {
+pub impl Show for ParseError with fn output(self, logger) {
   let ParseError(tok, msg) = self
   logger.write_string("\{tok}: \{msg}")
 }
 
 ///|
+#derive(Eq)
 pub struct Program {
   externals : Array[ExternalDeclaration]
-} derive(Eq)
+}
 
 ///|
 pub fn Program::new() -> Program {
-  Program::{ externals: Array::new() }
+  Program::{ externals: Array::new(), }
 }
 
 ///|
@@ -25,12 +26,12 @@ pub fn Program::is_empty(self : Self) -> Bool {
 }
 
 ///|
-pub fn Program::to_string(self : Program, color? : Bool = true) -> String {
+pub fn Program::to_string(self : Program, color~ : Bool = true) -> String {
   self.externals.map(e => e.to_string(color~)).join("\n")
 }
 
 ///|
-pub impl Show for Program with output(self, logger) {
+pub impl Show for Program with fn output(self, logger) {
   logger.write_string(self.to_string(color=true))
 }
 

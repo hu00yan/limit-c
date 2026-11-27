@@ -16,12 +16,12 @@ enum SymbolKind {
   Variable(CType)
   TypeDef(CType)
   Label
-  EnumMember(CTypeDataKind, Int)
+  EnumMember(CTypeDataKind, Int32)
 }
 
 ///|
 pub fn Context::from_lexer(lexer_ctx : @lexer.Context) -> Context {
-  let { code, source_file, tokens, err_toks } = lexer_ctx
+  let { code, source_file, tokens, err_toks, } = lexer_ctx
   // TODO: Add error handling
   ignore(err_toks)
   Context::{
@@ -38,8 +38,8 @@ pub fn Context::from_lexer(lexer_ctx : @lexer.Context) -> Context {
 ///|
 pub fn Context::new(
   code~ : String,
-  source_file? : String = "demo",
-  preprocess? : Bool = true,
+  source_file~ : String = "demo",
+  preprocess~ : Bool = true,
 ) -> Context raise {
   let lexer_ctx = @lexer.Context::new(code~, source_file~)
   let _ = lexer_ctx.tokenize()
@@ -75,7 +75,7 @@ pub fn Context::add_enum_member(
   self : Context,
   vari : String,
   enum_type : CTypeDataKind,
-  value : Int,
+  value : Int32,
 ) -> Unit {
   self.defined.set(vari, EnumMember(enum_type, value))
 }
@@ -189,7 +189,7 @@ pub fn Context::get_typename_ctype(self : Context, name : String) -> CType? {
 pub fn Context::get_enum_member(
   self : Context,
   name : String,
-) -> (CTypeDataKind, Int)? {
+) -> (CTypeDataKind, Int32)? {
   match self.defined.get(name) {
     Some(EnumMember(ty, value)) => Some((ty, value))
     _ => None

@@ -61,7 +61,7 @@ pub struct StorageClass {
 }
 
 ///|
-pub impl Eq for CType with equal(self, other) {
+pub impl Eq for CType with fn equal(self, other) {
   fn data_kind_eq(a : CTypeDataKind, b : CTypeDataKind) -> Bool {
     match (a, b) {
       (Struct(name_a, fields_a), Struct(name_b, fields_b)) =>
@@ -84,8 +84,7 @@ pub impl Eq for CType with equal(self, other) {
         }
       (Ptr(t1), Ptr(t2)) => t1 == t2
       (Array(t1, n1), Array(t2, n2)) => n1 == n2 && t1 == t2
-      (Function(p1, r1, is_variadic= isv1),
-        Function(p2, r2, is_variadic= isv2)) =>
+      (Function(p1, r1, is_variadic=isv1), Function(p2, r2, is_variadic=isv2)) =>
         p1 == p2 && r1 == r2 && isv1 == isv2
       _ => a == b
     }
@@ -135,7 +134,7 @@ fn CType::spec_to_string_last(self : CType) -> String {
 }
 
 ///|
-pub impl Show for CType with output(self, logger) {
+pub impl Show for CType with fn output(self, logger) {
   let s = match self.dataKind {
     Ptr(_) => self.to_string(spec_first=false)
     _ => self.to_string(spec_first=true)
@@ -157,6 +156,7 @@ fn CType::to_string(self : CType, spec_first~ : Bool) -> String {
 }
 
 ///|
+#derive(Eq)
 pub(all) enum CTypeDataKind {
   // void
   Void
@@ -204,26 +204,27 @@ pub(all) enum CTypeDataKind {
   LongDouble
   Struct(String, Array[StructField])
   Union(String, Array[StructField])
-  Enum(String, Array[(String, Int)])
+  Enum(String, Array[(String, Int32)])
   Ptr(CType)
-  Array(CType, Int)
+  Array(CType, Int32)
   Function(Array[(CType, String)], CType, is_variadic~ : Bool)
-} derive(Eq)
+}
 
 ///|
+#derive(Eq)
 pub struct StructField {
   name : String
   ctype : CType
-  bit_width : Int?
-} derive(Eq)
+  bit_width : Int32?
+}
 
 ///|
-pub impl Show for CTypeDataKind with output(self, logger) {
+pub impl Show for CTypeDataKind with fn output(self, logger) {
   fn fields_stringify(fields : Array[StructField]) -> String {
     let sb = StringBuilder::new()
     sb.write_string("{ ")
     for field in fields {
-      let { name, ctype, bit_width } = field
+      let { name, ctype, bit_width, } = field
       sb.write_object(ctype)
       sb.write_string(" ")
       sb.write_string(name)
@@ -602,7 +603,7 @@ pub fn CType::get_field_ctype_by_ptr_acc(
 ///
 /// ## Example
 ///
-/// ```mbt
+/// ```mbt nocheck
 /// let int_type = CType::int()
 /// let double_type = CType::double()
 /// match int_type.common_type(double_type) {
@@ -636,7 +637,7 @@ pub fn CType::common_type(self : CType, other : CType) -> CType? {
 
   let self = promote_integer(self)
   let other = promote_integer(other)
-  fn rank(kind : CTypeDataKind) -> Int? {
+  fn rank(kind : CTypeDataKind) -> Int32? {
     match kind {
       Bool => Some(0)
       Char => Some(1)
@@ -815,8 +816,8 @@ test "Common Type Test" {
 
   // Test incompatible types: int and struct -> None
   let struct_fields = [
-    { name: "x", ctype: int_type, bit_width: None },
-    { name: "y", ctype: int_type, bit_width: None },
+    { name: "x", ctype: int_type, bit_width: None, },
+    { name: "y", ctype: int_type, bit_width: None, },
   ]
   let struct_type = CType::struct_type("Point", struct_fields)
   match int_type.common_type(struct_type) {
@@ -882,8 +883,8 @@ test "Additive Result Type Test" {
 
   // Test invalid: struct + int
   let point_fields = [
-    { name: "x", ctype: int_type, bit_width: None },
-    { name: "y", ctype: int_type, bit_width: None },
+    { name: "x", ctype: int_type, bit_width: None, },
+    { name: "y", ctype: int_type, bit_width: None, },
   ]
   let point_struct = CType::struct_type("Point", point_fields)
   match point_struct.additive_result_type(int_type, "+") {
@@ -944,7 +945,7 @@ test "CType Rare Kinds And Helpers Test" {
 
 ///|
 test "CType Struct BitField Show Test" {
-  let fields = [{ name: "a", ctype: CType::uint(), bit_width: Some(3) }]
+  let fields = [{ name: "a", ctype: CType::uint(), bit_width: Some(3), }]
   let anon_struct = CType::struct_type("", fields)
   inspect("\{anon_struct}", content="struct { unsigned int a : 3; }")
 }

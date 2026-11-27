@@ -5,17 +5,17 @@ pub struct CompoundStmt {
 }
 
 ///|
-pub impl Eq for CompoundStmt with equal(self, other) {
+pub impl Eq for CompoundStmt with fn equal(self, other) {
   self.items == other.items
 }
 
 ///|
-pub impl Show for CompoundStmt with output(self, logger) {
+pub impl Show for CompoundStmt with fn output(self, logger) {
   logger.write_string(self.to_string(color=true))
 }
 
 ///|
-pub fn CompoundStmt::to_string(self : Self, color? : Bool = true) -> String {
+pub fn CompoundStmt::to_string(self : Self, color~ : Bool = true) -> String {
   let prefix = if color {
     @color.taint("compound_statement", Magenta)
   } else {
@@ -79,6 +79,6 @@ pub fn Context::parse_compound_statement(
   }
   self.pop_scope()
   let tokens = init_tokens[0:rest.start_offset() - start_offset]
-  let compound_stmt = CompoundStmt::{ items, tokens }
+  let compound_stmt = CompoundStmt::{ items, tokens, }
   (compound_stmt, rest)
 }

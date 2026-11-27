@@ -5,12 +5,12 @@ pub struct Declaration {
 }
 
 ///|
-pub impl Eq for Declaration with equal(self, other) {
+pub impl Eq for Declaration with fn equal(self, other) {
   self.kind == other.kind
 }
 
 ///|
-pub fn Declaration::to_string(self : Self, color? : Bool = true) -> String {
+pub fn Declaration::to_string(self : Self, color~ : Bool = true) -> String {
   let s = match self.kind {
     TypeDeclaration(ctype) if color =>
       @color.taint("type declaration: ", Magenta) +
@@ -28,7 +28,7 @@ pub fn Declaration::to_string(self : Self, color? : Bool = true) -> String {
       is_register~,
       is_thread_local~,
       name,
-      None
+      None,
     ) => {
       let storage_strs = Array::new()
       if is_extern {
@@ -76,7 +76,7 @@ pub fn Declaration::to_string(self : Self, color? : Bool = true) -> String {
       is_register~,
       is_thread_local~,
       name,
-      None
+      None,
     ) => {
       let storage_strs = Array::new()
       if is_extern {
@@ -111,7 +111,7 @@ pub fn Declaration::to_string(self : Self, color? : Bool = true) -> String {
       is_register~,
       is_thread_local~,
       name,
-      Some(initializer)
+      Some(initializer),
     ) => {
       let storage_strs = Array::new()
       if is_extern {
@@ -151,11 +151,12 @@ pub fn Declaration::to_string(self : Self, color? : Bool = true) -> String {
 }
 
 ///|
-pub impl Show for Declaration with output(self, logger) {
+pub impl Show for Declaration with fn output(self, logger) {
   logger.write_string(self.to_string(color=true))
 }
 
 ///|
+#derive(Eq)
 pub enum DeclarationKind {
   // e.g. `struct Point { int x, y; };`
   TypeDeclaration(CType)
@@ -168,9 +169,9 @@ pub enum DeclarationKind {
     is_register~ : Bool,
     is_thread_local~ : Bool,
     String,
-    Initializer?
+    Initializer?,
   )
-} derive(Eq)
+}
 
 ///|
 pub(all) struct Initializer {
@@ -179,30 +180,31 @@ pub(all) struct Initializer {
 }
 
 ///|
-pub fn Initializer::to_string(self : Self, color? : Bool = true) -> String {
+pub fn Initializer::to_string(self : Self, color~ : Bool = true) -> String {
   self.kind.to_string(color~)
 }
 
 ///|
-pub impl Eq for Initializer with equal(self, other) {
+pub impl Eq for Initializer with fn equal(self, other) {
   self.kind == other.kind
 }
 
 ///|
-pub impl Show for Initializer with output(self, logger) {
+pub impl Show for Initializer with fn output(self, logger) {
   logger.write_string(self.kind.to_string(color=true))
 }
 
 ///|
+#derive(Eq)
 pub(all) enum InitializerKind {
   AssignExpr(AssignExpr)
   // Only appeared in initializer lists
   Designation(Designator, Initializer)
   InitializerList(Array[Initializer])
-} derive(Eq)
+}
 
 ///|
-pub fn InitializerKind::to_string(self : Self, color? : Bool = true) -> String {
+pub fn InitializerKind::to_string(self : Self, color~ : Bool = true) -> String {
   let s = match self {
     AssignExpr(expr) => expr.to_string(color~)
     Designation(designator, initializer) =>
@@ -219,11 +221,12 @@ pub fn InitializerKind::to_string(self : Self, color? : Bool = true) -> String {
 }
 
 ///|
-pub impl Show for InitializerKind with output(self, logger) {
+pub impl Show for InitializerKind with fn output(self, logger) {
   logger.write_string(self.to_string(color=true))
 }
 
 ///|
+#derive(Eq)
 pub(all) enum Designator {
   // e.g. `.field = value`
   Field(String)
@@ -232,10 +235,10 @@ pub(all) enum Designator {
   Index(ConstantExpr)
   // e.g. `[1][2] = value`
   DesignatorList(Array[Designator])
-} derive(Eq)
+}
 
 ///|
-pub impl Show for Designator with output(self, logger) {
+pub impl Show for Designator with fn output(self, logger) {
   match self {
     Field(name) => logger.write_string(".\{name}")
     Index(expr) => logger.write_string("[\{expr}]")
@@ -282,7 +285,7 @@ pub fn Context::parse_designator(
 pub fn Context::parse_declaration(
   self : Context,
   tokens : ArrayView[Token],
-  skip_semi? : Bool = true,
+  skip_semi~ : Bool = true,
 ) -> (Array[Declaration], ArrayView[Token]) raise ParseError {
   let init_tokens = tokens
   let start_offset = tokens.start_offset()
@@ -321,7 +324,7 @@ pub fn Context::parse_declaration(
     }
     let decl_tokens = init_tokens[0:decl_end - start_offset]
     let decl_kind = DeclarationKind::TypeDef(ctype, name)
-    let decl = Declaration::{ kind: decl_kind, tokens: decl_tokens }
+    let decl = Declaration::{ kind: decl_kind, tokens: decl_tokens, }
     let rest = if skip_semi { rest2 } else { rest }
     return ([decl], rest)
   }
@@ -330,7 +333,7 @@ pub fn Context::parse_declaration(
     // TODO, check base_ty is `struct`, `enum`, or `union`
     let decl_tokens = init_tokens[0:tokens.start_offset() - start_offset]
     let decl_kind = DeclarationKind::TypeDeclaration(base_ty)
-    let decl = Declaration::{ kind: decl_kind, tokens: decl_tokens }
+    let decl = Declaration::{ kind: decl_kind, tokens: decl_tokens, }
     let tokens = if skip_semi { tokens2 } else { tokens }
     return ([decl], tokens)
   }
@@ -380,7 +383,7 @@ pub fn Context::parse_init_declarator_list(
   }
   let decl_tokens = init_tokens[0:tokens.start_offset() -
     init_tokens.start_offset()]
-  let { is_static, is_extern, is_register, is_thread_local } = storage
+  let { is_static, is_extern, is_register, is_thread_local, } = storage
   let decl_kind = VariableDeclaration(
     ctype,
     is_static~,
@@ -390,7 +393,7 @@ pub fn Context::parse_init_declarator_list(
     name,
     initializer,
   )
-  let decl = Declaration::{ kind: decl_kind, tokens: decl_tokens }
+  let decl = Declaration::{ kind: decl_kind, tokens: decl_tokens, }
   decls.push(decl)
   let tokens = loop tokens {
     [{ kind: Comma, .. }, { kind: Comma, .. } as tok, ..] =>
@@ -438,7 +441,7 @@ pub fn Context::parse_init_declarator_list(
       }
       let decl_tokens = init_tokens[0:tokens.start_offset() -
         init_tokens.start_offset()]
-      let decl = Declaration::{ kind: decl_kind, tokens: decl_tokens }
+      let decl = Declaration::{ kind: decl_kind, tokens: decl_tokens, }
       decls.push(decl)
       continue tokens
     }
@@ -454,7 +457,7 @@ pub fn Context::parse_declarator(
   storage : StorageClass,
   tokens : ArrayView[Token],
   init_tokens : ArrayView[Token],
-  decay_array_to_ptr? : Bool = false,
+  decay_array_to_ptr~ : Bool = false,
 ) -> (CType, String, ArrayView[Token]) raise ParseError {
   let (ty, rest) = self.parse_pointers(tokens, base_ty, init_tokens)
   // 参考 chibicc：遇到 '(' 时先“试探性”解析括号内 declarator，
@@ -558,7 +561,7 @@ pub fn Context::parse_initializer(
     }
   }
   let init_tokens = init_tokens[0:rest.start_offset() - start_offset]
-  let initializer = Initializer::{ kind: init_kind, tokens: init_tokens }
+  let initializer = Initializer::{ kind: init_kind, tokens: init_tokens, }
   (initializer, rest)
 }
 
@@ -841,7 +844,7 @@ test "Initializer List Error Test" {
   // Error test: unexpected ',' in initializer list
   let code = "int x = {1,,2};"
   let ctx = Context::new(code~, source_file="demo")
-  let r = try? ctx.parse_declaration(ctx.tokens)
+  let r = try Ok(ctx.parse_declaration(ctx.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -850,13 +853,13 @@ test "Typedef Error Branches Test" {
   // typedef cannot have storage class specifier
   let code_err1 = "typedef static int X;"
   let ctx_err1 = Context::new(code=code_err1)
-  let r = try? ctx_err1.parse_declaration(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_declaration(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // missing ';' after typedef
   let code_err2 = "typedef int Y"
   let ctx_err2 = Context::new(code=code_err2)
-  let r = try? ctx_err2.parse_declaration(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_declaration(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 
@@ -879,12 +882,12 @@ test "Designator Index And List Parse Test" {
 test "parse_designator Direct Error Branches Test" {
   // tokens not starting with '.' or '[' => expected designator
   let ctx_err1 = Context::new(code="int x;")
-  let r = try? ctx_err1.parse_designator(ctx_err1.tokens)
+  let r = try Ok(ctx_err1.parse_designator(ctx_err1.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 
   // missing closing ']' in designator
   let ctx_err2 = Context::new(code="[1")
-  let r = try? ctx_err2.parse_designator(ctx_err2.tokens)
+  let r = try Ok(ctx_err2.parse_designator(ctx_err2.tokens)) catch { e => Err(e) }
   assert_true(r is Err(_))
 }
 

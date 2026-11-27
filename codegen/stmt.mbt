@@ -9,10 +9,8 @@ pub fn Context::emit_local_decl(
         self.emit_static_local_variable(ty, name, init_expr) |> ignore
       } else {
         self.emit_local_variable(ty, name, init_expr) |> ignore
-    }
-    TypeDeclaration(ty) => {
-      self.emit_type_decl(ty)
-    }
+      }
+    TypeDeclaration(ty) => self.emit_type_decl(ty)
     // local `typedef` is a no-op in LLVM
     // we already handled it in the parser phase
     TypeDef(_) => ()
@@ -88,7 +86,6 @@ fn Context::push_loop_targets(
 fn Context::pop_loop_targets(self : Context) -> Unit {
   let _ = self.break_stack.pop()
   let _ = self.continue_stack.pop()
-
 }
 
 ///|
@@ -102,7 +99,6 @@ fn Context::push_switch_break_target(
 ///|
 fn Context::pop_switch_break_target(self : Context) -> Unit {
   let _ = self.break_stack.pop()
-
 }
 
 ///|
@@ -148,7 +144,6 @@ pub fn Context::emit_statement(
       }
       let casted = self.cast_value_to_ctype(value, expr.ctype, ret_ty)
       let _ = self.builder.createRet(casted)
-
     }
     Compound(comp) => self.emit_compound_stmt(comp)
     If(if_stmt) => self.emit_if_stmt(if_stmt)
@@ -160,7 +155,6 @@ pub fn Context::emit_statement(
     // Expression statement - evaluate the expression for its side effects
     Expr(expr) => {
       let _ = self.emit_expr(expr)
-
     }
     Noop => ()
     Switch(switch_stmt) => self.emit_switch_stmt(switch_stmt)
@@ -235,7 +229,6 @@ fn Context::emit_for_stmt(
   match for_stmt.init {
     Some(Expr(expr)) => {
       let _ = self.emit_expr(expr)
-
     }
     Some(Declaration(decls)) =>
       for decl in decls {
@@ -262,12 +255,10 @@ fn Context::emit_for_stmt(
       let cond_raw = self.emit_expr(cond_expr)
       let cond_val = self.to_bool(cond_raw)
       let _ = self.builder.createCondBr(cond_val, body_bb, merge_bb)
-
     }
     None => {
       // 无条件：直接进入循环体
       let _ = self.builder.createBr(body_bb)
-
     }
   }
 
@@ -276,7 +267,6 @@ fn Context::emit_for_stmt(
   let body_term = self.emit_statement_maybe_term(for_stmt.body)
   if !body_term {
     let _ = self.builder.createBr(update_bb)
-
   }
 
   // 更新子句
@@ -284,7 +274,6 @@ fn Context::emit_for_stmt(
   match for_stmt.update {
     Some(update_expr) => {
       let _ = self.emit_expr(update_expr)
-
     }
     None => ()
   }
