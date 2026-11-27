@@ -522,6 +522,55 @@ Used in limitc: package `vlayout` (`vlayout/vlayout.mbt`, `spec.mbtp`):
 - `moon prove vlayout` proves all goals in about 1 s; removing the
   alignment check from the checker makes the proof fail (checked).
 
+**Overflow gap, found and closed (2026-11-27).** Because the verifier's
+integers are unbounded while `Int32` wraps at run time, the first version
+of `layout_ok` was proved correct and was still wrong:
+`layout_ok([2147483000], [1000], [1], 2147483647)` returned `true`,
+because `offs + size` wrapped to a negative number. The checker now
+rejects `stride > 2^30 - 1` and any offset or size larger than `stride`
+before adding them, and `proof_assert offs[i] + sizes[i] <= 2147483647`
+(and the same for `j`) proves every sum stays in range, so the
+unbounded-integer proof matches the machine. Changing the bound in that
+assertion to 1000 makes the proof fail (checked); the counterexample is a
+regression test (`vlayout_test.mbt`). The general method, which needs no
+other tool: for every arithmetic expression in verified code, add a
+`proof_assert` that its mathematical value is within the type's range.
+
+### Should Lean cover what `moon prove` cannot?
+
+Recommendation: **not now.** Keep `moon prove` as the only verifier, and
+write a Lean model only for a property that `moon prove` cannot state at
+all, as a separate proof that is not part of the build.
+
+| gap in `moon prove` | can it be closed without Lean? | Lean cost |
+|---|---|---|
+| machine-integer overflow | yes: the range-assertion method above (done for `vlayout`) | none needed |
+| soundness of the restricted-mode alias rule (`ptr_root`): "different roots imply no overlapping access" | partly: the executable root analysis can get contracts in MoonBit; the statement "for every C execution" needs a memory model of C, which is a meta-theorem rather than a property of code | toy model (pointers = (object, offset), roots, a no-alias lemma): about 1–2 days and ~300 lines of Lean 4 without Mathlib; a model faithful to C11 (provenance, effective types, `restrict`): weeks or months, research-level |
+| C semantics of the rewrites (SoA, field split) preserve program behaviour | no: needs a semantics of C and of LLVM IR (e.g. Vellvm in Coq, Cerberus) | months; not worth it for this project |
+| strings, heap data, escaping arrays (profile parser, IR text) | not yet; keep tests and fuzzing | Lean doesn't help directly: it would verify a re-implementation, not the MoonBit code |
+
+Why not adopt it now:
+- A Lean proof is about a Lean model, not about the MoonBit code that runs.
+  Keeping the two in sync by hand is the main long-term cost, and it is what
+  would later have to be thrown away.
+- The toolchain is large (Lean 4 via elan, about 1 GB; with Mathlib, several
+  GB and long CI times). It would be the project's heaviest dependency even
+  though it is only for proofs.
+- The gap that matters most in practice, overflow, turned out to be closable
+  inside `moon prove`.
+
+Plan, if a Lean proof is wanted later:
+1. `proofs/lean/` as an optional Lake project, built in a separate,
+   non-blocking CI job and never in `moon build`/`moon test`.
+2. First target: the alias rule on a toy model (objects, offsets, roots;
+   lemma: accesses through pointers with different roots are disjoint).
+   Its definitions are a line-by-line copy of `ptr_root`'s cases, so that
+   reviewers can compare them.
+3. Phase-out: once `moon prove` supports quantification over the
+   needed inductive types (or a memory model library), restate the same
+   lemma in `.mbtp`, prove it, and delete the Lean file. Each Lean lemma
+   carries a comment naming the MoonBit feature it is waiting for.
+
 Where else it would pay off, in order: (1) the restricted-mode alias rule's
 root analysis (`ptr_root`), whose soundness justifies `noalias`;
 (2) gsoa/field-split pattern matching (every access rewritten); (3) the
