@@ -418,3 +418,47 @@ fn Ext::prepare_profiles(x : Ext, d : Driver) -> Unit raise @llvm.LLVMError {
     raise @llvm.LLVMError("profile \{x.prof_use} not found")
   }
 }
+
+///|
+fn read_text(p : String) -> String {
+  @fs.read_file_to_string(p) catch {
+    _ => {
+      @cfront.die("cannot read \{p}")
+      ""
+    }
+  }
+}
+
+///|
+/// limitc --perf2prof BINARY PERF.DATA -o OUT.prof
+/// IP-sample AutoFDO: perf script + nm + llvm-symbolizer -> LLVM sample profile.
+fn perf2prof(args : Array[String]) -> Unit {
+  if args.length() < 4 {
+    @cfront.die("usage: limitc --perf2prof BINARY PERF.DATA [-o OUT.prof]")
+  }
+  let bin = args[2]
+  let data = args[3]
+  let out = if args.length() >= 6 && args[4] == "-o" { args[5] } else { "limitc.prof" }
+  let t = "/tmp/limitc-p2p-\{@llvm.now_ns()}"
+  let q = shell_quote
+  if @llvm.system("perf script -i \{q(data)} -F ip,sym,symoff,dso > \{t}.script 2>/dev/null") != 0 {
+    @cfront.die("perf script failed")
+  }
+  if @llvm.system("nm \{q(bin)} > \{t}.nm") != 0 {
+    @cfront.die("nm failed")
+  }
+  let samples = @autofdo.parse_perf_script(read_text(t + ".script"), bin)
+  let counts = @autofdo.addresses(samples, @autofdo.parse_nm(read_text(t + ".nm")))
+  let sb = StringBuilder()
+  for a, _ in counts {
+    sb.write_string("0x\{a.to_string(radix=16)}\n")
+  }
+  write_text(t + ".addrs", sb.to_string())
+  if @llvm.system("\{llvm_bindir()}/llvm-symbolizer --obj=\{q(bin)} --output-style=JSON --inlining < \{t}.addrs > \{t}.json") != 0 {
+    @cfront.die("llvm-symbolizer failed")
+  }
+  let prof = @autofdo.to_text(@autofdo.build(read_text(t + ".json"), counts))
+  write_text(out, prof)
+  let _ = @llvm.system("rm -f \{t}.script \{t}.nm \{t}.addrs \{t}.json")
+  @cfront.eprint("[limitc] perf2prof: \{samples.length()} samples, \{counts.length()} addresses -> \{out}\n")
+}

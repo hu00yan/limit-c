@@ -5,6 +5,7 @@ import {
   "Kaida-Amethyst/mbtcc/superopt",
   "Kaida-Amethyst/mbtcc/mlgo",
   "Kaida-Amethyst/mbtcc/stoke",
+  "Kaida-Amethyst/mbtcc/autofdo",
   "moonbitlang/x/fs",
   "moonbitlang/core/env",
   "moonbitlang/core/encoding/utf8",

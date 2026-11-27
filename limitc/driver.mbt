@@ -678,7 +678,12 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
 
 ///|
 fn main {
-  let d = parse_args(@env.args())
+  let args = @env.args()
+  if args.length() > 1 && args[1] == "--perf2prof" {
+    perf2prof(args)
+    return
+  }
+  let d = parse_args(args)
   try run(d) catch {
     e => {
       @cfront.eprint("limitc: \{e}\n")

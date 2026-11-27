@@ -204,13 +204,22 @@ fn IRGen::function(self : IRGen, f : Obj) -> Unit {
   let ps = []
   self.cur_sp = -1
   if self.opts.debug_lines {
-    let file = self.dbg_file(f.tok.file.name)
-    let line = f.tok.line.max(1)
+    // the definition's body token: f.tok may come from an earlier declaration
+    let dt = match f.body {
+      Some(b) => b.tok
+      None => f.tok
+    }
+    let dt = match dt.origin {
+      Some(o) => o
+      None => dt
+    }
+    let file = self.dbg_file(dt.file.name)
+    let line = dt.line.max(1)
     let lnk = if f.is_static { "DISPFlagLocalToUnit | " } else { "" }
     self.cur_sp = self.new_md(
       "distinct !DISubprogram(name: \"\{llvm_string_escape(f.name)}\", scope: !\{file}, file: !\{file}, line: \{line}, type: !3, scopeLine: \{line}, spFlags: \{lnk}DISPFlagDefinition | DISPFlagOptimized, unit: !1)",
     )
-    self.cur_fn_file = f.tok.file.idx
+    self.cur_fn_file = dt.file.idx
     self.cur_line = line
   }
   let prologue = StringBuilder()
@@ -503,7 +512,7 @@ pub fn gen_module(globals : Array[Obj], toplevel_asm : Array[String], opts : Gen
     let f = g.dbg_file(opts.module_name)
     g.out.write_string("\n!llvm.dbg.cu = !{!1}\n!llvm.module.flags = !{!4, !5}\n")
     g.out.write_string(
-      "!1 = distinct !DICompileUnit(language: DW_LANG_C11, file: !\{f}, producer: \"limitc\", isOptimized: true, runtimeVersion: 0, emissionKind: LineTablesOnly)\n",
+      "!1 = distinct !DICompileUnit(language: DW_LANG_C11, file: !\{f}, producer: \"limitc\", isOptimized: true, runtimeVersion: 0, emissionKind: FullDebug)\n",
     )
     g.out.write_string("!2 = !{}\n!3 = !DISubroutineType(types: !2)\n")
     g.out.write_string("!4 = !{i32 7, !\"Dwarf Version\", i32 5}\n!5 = !{i32 2, !\"Debug Info Version\", i32 3}\n")
