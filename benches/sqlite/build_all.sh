@@ -18,4 +18,4 @@ clang $F -fprofile-instr-use=$O/clang.profdata $SRC -o $O/st_clang_pgo -lm
 rm -rf $O/lcprof; $L $F -fprofile-generate=$O/lcprof $SRC -o $O/st_limitc_gen; train $O/st_limitc_gen
 $L $F -fprofile-use=$O/lcprof $SRC -o $O/st_limitc_pgo
 $L $F -fprofile-use=$O/lcprof $SRC -o $O/st_limitc_pgo_bolt --bolt-train="{} --size 10 --memdb"
-for b in $O/st_*; do case $b in *_gen) ;; *) echo "$(basename $b) $($b --verify --size 5 --memdb | tail -n1)";; esac; done
+for b in $O/st_*; do case $b in *_gen|*.fdata) ;; *) echo "$(basename $b) $($b --verify --size 5 --memdb | tail -n1)";; esac; done
