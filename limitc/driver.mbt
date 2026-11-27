@@ -701,8 +701,6 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
       )
     }
     tm.set_bb_sections(addr_map=d.x.bb_addr_map, sections=d.x.bb_sections)
-    // MFS and block sections both cut functions; Propeller's clusters win
-    d.x.split_machine_fns = false
   }
   let ctx = @llvm.Context::new()
   if d.mode == "c" || d.mode == "S" {

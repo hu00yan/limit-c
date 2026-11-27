@@ -8,7 +8,8 @@
 //           inputs, no -shared / -rdynamic / export-dynamic)
 //   if a profile exists: instrumented PGO (./limitc-profile/ or
 //           default.profdata), sample PGO (./limitc-profile/perf.prof),
-//           machine-function splitting; BOLT with <out>.fdata
+//           machine-function splitting; Propeller with
+//           ./limitc-profile/cc_profile.txt, else BOLT with <out>.fdata
 //   never implicitly: -ffast-math / FP contraction (STOKE's FMA rewrites are
 //           applied only with -ffast-math / -ffp-contract=fast), field
 //           reordering (changes struct layout seen by other TUs / C++).
@@ -85,7 +86,16 @@ fn Driver::apply_super(d : Driver) -> Unit {
     )
   }
   let out = if d.output == "" { "a.out" } else { d.output }
-  if d.x.bolt == "" && d.mode == "link" && @fs.path_exists(out + ".fdata") {
+  if d.x.bolt == "" && d.x.bb_sections == "" && d.mode == "link" &&
+    @fs.path_exists("limitc-profile/cc_profile.txt") {
+    // a Propeller profile (create_llvm_prof on an LBR machine, or
+    // limitc --propeller-convert); BOLT and Propeller are alternatives
+    d.x.bb_sections = "limitc-profile/cc_profile.txt"
+    if @fs.path_exists("limitc-profile/ld_profile.txt") {
+      d.x.symbol_order = "limitc-profile/ld_profile.txt"
+    }
+    notes.push("Propeller profile limitc-profile/cc_profile.txt")
+  } else if d.x.bolt == "" && d.mode == "link" && @fs.path_exists(out + ".fdata") {
     d.x.bolt = out + ".fdata"
     notes.push("BOLT with \{out}.fdata")
   }

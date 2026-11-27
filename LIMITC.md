@@ -78,7 +78,10 @@ Toolchain features (all driven by limitc flags, in-process where LLVM allows):
 | `--stoke`, `-ffp-contract=fast`, `-ffast-math`, `-Ofast`, `opt.stoke-apply` | STOKE search reports; its FMA rewrite is applied only under an explicit contract/fast-math option |
 | `-fno-strict-aliasing` | turns off the clang-compatible TBAA metadata cfront now emits |
 | `--mlgo` | MLGO inliner (official `inlining-Oz-v1.2` model, run by a MoonBit TFLite interpreter). Its "inline" decisions are forced except inside recursive SCCs and beyond a transitive size budget (400 insts per callee, 4000 or 2× per caller) |
-| `--mlgo-regalloc` | NOT available, see "Not done" |
+| `--mlgo-regalloc` | LLVM's learned eviction advisor (`-regalloc-enable-advisor=release`). Needs a libLLVM built with the model; see README "Guide: MLGO register allocation". Stock libLLVM warns and uses the default |
+| `-fbasic-block-address-map`, `-fbasic-block-sections=all\|list=F`, `--propeller-profile=DIR` | **Propeller**: block-address map for profiling, block clusters (`cc_profile.txt`) + symbol order (`ld_profile.txt`, linked with lld `--symbol-ordering-file`). Profiles from `create_llvm_prof` on an LBR machine, or from limitc itself (below) |
+| `limitc --propeller-convert BIN PROF -o DIR` | MoonBit profile converter: BOLT instrumentation `.fdata` **or** `perf script -F ip,brstack` LBR text + BIN's bb-address map → `cc_profile.txt`/`ld_profile.txt` (greedy chain layout of executed blocks, unexecuted blocks → `.cold`, functions by hotness density) |
+| `--propeller-train="CMD {}"` | the whole loop on a machine without LBR: labels build → BOLT instrumentation used only as the profiler → run CMD → convert → final build with block sections |
 
 ## Super-optimize: `-Osuper`
 
@@ -241,12 +244,58 @@ needs AArch64/Darwin ABI lowering and a Mach-O link line.
 Note: the default `-march` is `native`. Use `-march=x86-64-v2` for portable
 binaries.
 
+## Code size and testing
+
+Non-blank lines in the repository (2026-11-27, `git ls-files`):
+
+| component | lines | language |
+|---|---|---|
+| cfront: C frontend → LLVM IR, restricted-mode linter, SoA / field split | 11,611 | MoonBit |
+| limitc driver: toolchain, PGO/AutoFDO/BOLT/Propeller, `-Osuper` | 2,112 (+12 C) | MoonBit |
+| MLGO inliner + TFLite flatbuffer interpreter | 989 | MoonBit |
+| superoptimizer (z3 synthesis) | 632 + 136 C (z3 FFI) | MoonBit |
+| STOKE (x86 FP/SIMD search) | 448 | MoonBit |
+| profile (TOML) / AutoFDO converter / vlayout (verified) | 433 / 250 / 139 | MoonBit |
+| LLVM FFI: bindings + C/C++ shim | 352 + 218 C + 135 C++ | |
+| unit tests (`*_test.mbt`) | 619 | MoonBit |
+| upstream mbtcc (RISC-V chibicc port; only ported to the current toolchain) | 24,855 | MoonBit + C |
+| test programs: ctest/ctest2, tests/*, vendored chibicc suite | 7,048 + 616 + 10,369 | C |
+| benches, packaging, CI, scripts | ~2,400 | sh/C/yml/toml |
+| total | 63,545 (41,064 MoonBit) | |
+
+The limitc work itself (from the first port commit to now) adds about
+23,300 lines, 19,100 of them MoonBit.
+
+How it is tested:
+- **unit tests** (`moon test`, 185): MoonBit tests for the profile parser,
+  superoptimizer, MLGO model/interpreter, STOKE, AutoFDO and Propeller
+  converters, vlayout, and the upstream suites;
+- **formal proof** (`moon prove vlayout`);
+- **differential C tests** (`tests/run_ctest.sh`, 107 programs): compile with
+  limitc and gcc, run both, compare output; chibicc's own suite 27/41;
+- **differential real programs**: Lua 5.4.7 (official test suite must print
+  "final OK" for every variant: -O3, PGO, BOLT, Propeller, `-Osuper`,
+  regalloc), sqlite speedtest1 (`--verify` hash must equal gcc's), kphp-kdb
+  (smoke program output vs gcc; 320-file compile sweep; crc/md5 checksums);
+- **sanitizers** (`tests/san`, 14): each of ASan/TSan/MSan/UBSan must catch
+  its seeded bug and stay quiet on clean code;
+- **toolchain loops**: `tests/pgo` (instrumented PGO, periodic AutoFDO),
+  `tests/bolt`, `tests/propeller` (hand-made cluster profile, symbol order,
+  trained loop), `tests/opt` (superopt rewrites proved and applied, MLGO +
+  closed-world);
+- **mixed-language link** (`tests/mixed`, `tests/restricted`): restricted .c
+  + normal .c + .cpp in one program, built by limitc alone and mixed with
+  gcc/g++ objects; outputs must equal the gcc/g++ build; plus 8 expected
+  restricted-mode diagnostics; `tests/fieldsplit` (split applied, escaping
+  arrays untouched, output equal to gcc);
+- **install/packaging**: clean-sandbox install with and without LLVM.
+
 ## Measured results
 
 Full regression on 2026-11-27, 03:17–03:31 PST (load < 1), log in
 `benches/results/2026-11-27-regression.log`:
 
-- `moon test --target native`: 182/182.
+- `moon test --target native`: 182/182 (185 after the Propeller/vlayout tests, 04:43 PST: `benches/results/2026-11-27-regression2.log`).
 - `tests/run_ctest.sh` (107 C programs, output compared with gcc): 107/107.
 - sanitizers 14/14; PGO PASS; periodic AutoFDO PASS; BOLT PASS; superopt
   PASS (5 rewrites) and MLGO + closed-world PASS; kphp smoke identical to gcc;
@@ -380,6 +429,81 @@ wins matmul; with no profile and no layout hints it is on par with clang
 (same LLVM backend) and sometimes behind gcc (fib, crc32, matmul without
 Polly).
 
+## Propeller vs BOLT
+
+Both reorder basic blocks and functions from a profile. BOLT rewrites the
+linked binary (disassemble → optimise → re-emit); Propeller (Shen et al.,
+ASPLOS'23) has the compiler emit every block in its own section and the
+linker places them (basic-block sections + symbol ordering).
+
+Published comparisons:
+- BOLT (Panchenko et al., CGO'19): up to +7.0% on Facebook services on top of
+  PGO-driven function ordering + LTO; up to +20.4% on GCC/Clang built with
+  FDO+LTO (+52.1% without them). Lightning BOLT (CC'21) cut BOLT's processing
+  time 4.71× and memory by 70.5% on average.
+- Propeller (ASPLOS'23): +1.1% to +8% beyond PGO+ThinLTO on Google
+  warehouse-scale apps, Clang +7% (BOLT: the same within noise), MySQL +1%;
+  peak memory of the whole-program step < 3 GB, 30–70% below BOLT on large
+  binaries, relink on average 62% faster thanks to cached cold objects in a
+  distributed build.
+- LLVM discourse "Is Propeller necessarily better than BOLT?" (Dec 2024):
+  BOLT maintainers point out BOLT is not limited to what a linker can do
+  (it can shorten/remove instructions), works on binaries from any
+  compiler, and needs no recompilation; the memory comparison is about
+  per-machine peak in a distributed build, not total work.
+
+Measured here (2026-11-27, 04:30–04:40 PST, same PGO build, same training
+run for both, `benches/prop_regalloc.sh`; load 1.5–3.4, noise ±2%):
+
+| | PGO | PGO + BOLT | PGO + Propeller |
+|---|---|---|---|
+| Lua 5.4 total | 2471 ms | 2452 ms | 2457 ms |
+| sqlite speedtest1 | 859 ms | 834 ms | 826 ms |
+| extra build cost (sqlite) | — | +1.8 s (instrument, train, optimise; `llvm-bolt` itself 0.5 s, 228 MB) | +25 s (a labels build and a final build: two full compiles) |
+| binary size (sqlite) | 1.42 MB | 4.52 MB (keeps `--emit-relocs` data and a new text segment) | 1.41 MB |
+
+Verdict: on performance they tie (here within 1%, in the papers within
+noise). Propeller wins on scalability in a distributed build and on binary
+size; BOLT wins on simplicity (no recompile, any compiler's output) and is
+cheaper on one machine. With no LBR hardware the only way to profile is
+instrumentation, which BOLT provides. limitc therefore keeps BOLT as the
+`-Osuper` default and supports Propeller as an alternative: `-Osuper` uses
+`./limitc-profile/cc_profile.txt` (+ `ld_profile.txt`) when present, e.g.
+produced by `create_llvm_prof` on an LBR machine. `create_llvm_prof` itself
+was not built here (it needs LBR samples to be useful; limitc's own
+converter reads the same `perf script` branch records).
+
+## Formal verification
+
+MoonBit ships an experimental verifier (`moon prove`, MoonBit 0.9+, here
+moon 0.1.20261126): contracts (`proof_require`/`proof_ensure`), loop
+invariants and lemmas, lowered to Why3 and discharged by z3/cvc5/alt-ergo.
+Current limits (from the docs and from trying it): integers are modelled as
+mathematical integers (no overflow), only local mutation and non-escaping
+`FixedArray`s are supported, `return` is not allowed in contracted functions,
+nonlinear arithmetic needs hand-written induction lemmas, and Why3 1.8 from
+Debian works although 1.7.2 is the recommended pin.
+
+Used in limitc: package `vlayout` (`vlayout/vlayout.mbt`, `spec.mbtp`):
+- `layout_ok(offs, sizes, aligns, stride)` is proved sound: when it returns
+  true, every field is aligned, inside the element and no two fields
+  overlap;
+- lemma `slots_disjoint`: then, in an array of such elements, the byte
+  ranges of (element i, field a) and (element j, field b), i < j, never
+  overlap (with a proved `mul_nonneg` induction lemma);
+- the field-split pass computes the cold packing heuristically and uses it
+  only if `layout_ok` accepts it (else full SoA, trivially legal).
+- `moon prove vlayout` proves all goals in about 1 s; removing the
+  alignment check from the checker makes the proof fail (checked).
+
+Where else it would pay off, in order: (1) the restricted-mode alias rule's
+root analysis (`ptr_root`), whose soundness justifies `noalias`;
+(2) gsoa/field-split pattern matching (every access rewritten); (3) the
+profile TOML parser (total functions over strings — the verifier's string
+support is weakest there). Superoptimizer rewrites are already proved per
+rewrite by z3 at compile time, and STOKE rewrites are applied only by LLVM
+under fast-math, so verifying those again adds little.
+
 ## Interim and not done
 
 Optimisation status (2026-11-27):
@@ -392,13 +516,13 @@ Optimisation status (2026-11-27):
 | `-fuse-ld` | done (mold > lld > gold > bfd) |
 | Polly | done, and it works in the shipped build: Debian/Ubuntu's `libLLVM.so.19.1` contains Polly, which limitc registers in process (`dlsym(getPollyPluginInfo)`); matmul 3.9 s → 0.18 s |
 | hot/cold function splitting, MFS | done |
-| hot/cold field splitting | done for internal static struct arrays (`--field-split`, in `-Osuper`); restricted mode does full SoA. Heap-allocated or exported structs are NOT split: that needs whole-program escape analysis and changes the C ABI |
+| hot/cold field splitting | done for internal static struct arrays (`--field-split`, in `-Osuper`); the cold packing is used only if the formally verified checker `vlayout.layout_ok` accepts it (see "Formal verification"); restricted mode does full SoA. Heap-allocated or exported structs are NOT split: that needs whole-program escape analysis and changes the C ABI |
 | field reordering | done (opt-in, layout change, never in `-Osuper`) |
 | MLGO inliner | done (MoonBit TFLite interpreter, official model, safety budgets) |
 | Souper-style superopt | done for integer DAGs of depth ≤4 across basic blocks, z3-proved; no select/min/max/FP ops; the candidate set is enumerated (not CEGIS) |
 | FP/SIMD superopt | partial: STOKE finds `mul+add → fma` and similar 8-op XMM sequences, but only *reports* them; under `-ffast-math`/`-ffp-contract=fast`/`opt.stoke-apply` the same rewrites are made by setting LLVM's FP fast-math/contract flags, which LLVM's instcombine/DAG then applies. No FP rewrite is synthesized by limitc's own z3 superoptimizer (z3 FP proofs under fast-math have no exact semantics to prove against) |
-| Propeller | NOT feasible on this VM: Propeller needs LBR/branch-stack samples (`perf record -b`) and `create_llvm_prof`; this VM exposes no hardware PMU (`perf list hw` is empty) and the tool is not packaged in Debian. BOLT covers the same layout optimisation from instrumentation |
-| MLGO regalloc | NOT feasible without a custom LLVM: `llc-19 -regalloc-enable-advisor=release` and `=development` both print "Requested regalloc eviction advisor analysis could not be created. Using default" — Debian's LLVM 19 is built without the AOT model and without TFLite. The model is vendored but unused |
+| Propeller | done (see "Propeller vs BOLT"). Production-style profiles need LBR (`perf record -b`) + `create_llvm_prof`, which this VM cannot collect (no PMU); limitc accepts such profiles, converts LBR `perf script` text itself (unit-tested with synthetic LBR records), and on machines without LBR uses BOLT instrumentation as the profiler (`--propeller-train`) |
+| MLGO regalloc | done against a custom LLVM 19.1.7 with `regalloc-evict-v1.1` compiled in (README guide); effect measured at ±2% (noise) on Lua/sqlite/kphp. Stock distribution LLVMs lack the model |
 | `-march=native` | passed through to the LLVM target machine |
 
 Other interim items:

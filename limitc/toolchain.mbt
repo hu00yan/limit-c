@@ -259,7 +259,8 @@ fn Ext::cl_options(x : Ext) -> Array[String] {
   if x.hot_cold {
     o.push("-hot-cold-split=true")
   }
-  if x.split_machine_fns {
+  // MFS and Propeller's block sections both cut functions; clusters win
+  if x.split_machine_fns && x.bb_sections == "" {
     o.push("-split-machine-functions")
   }
   if x.regalloc_ml {
