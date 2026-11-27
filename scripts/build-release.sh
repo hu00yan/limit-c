@@ -12,11 +12,13 @@ LIBDIR=$($LLVM_CONFIG --libdir)
 export PATH="$HOME/.moon/bin:$PATH"
 VER=$(sed -n 's/^pub let version : String = "\(.*\)"/\1/p' limitc/paths.mbt)
 sh scripts/unpack-models.sh
-moon build --target native --release
+# only the limitc package and its dependencies (the repo also holds the
+# upstream mbtcc packages, which the release does not ship): 33 s -> 21 s clean
+moon build --target native --release limitc
 # Re-link limitc with an rpath covering the common LLVM 19 locations, so one
 # binary works with Debian/Ubuntu (apt.llvm.org), Fedora and Linuxbrew LLVM 19.
-LINK=$(moon build --target native --release --dry-run 2>/dev/null | grep -E "cc -o \S*limitc/limitc.exe" || true)
-if [ -z "$LINK" ]; then touch limitc/paths.mbt; LINK=$(moon build --target native --release --dry-run | grep -E "cc -o \S*limitc/limitc.exe"); fi
+LINK=$(moon build --target native --release limitc --dry-run 2>/dev/null | grep -E "cc -o \S*limitc/limitc.exe" || true)
+if [ -z "$LINK" ]; then touch limitc/paths.mbt; LINK=$(moon build --target native --release limitc --dry-run | grep -E "cc -o \S*limitc/limitc.exe"); fi
 LINK=${LINK//\$MOON_HOME/$HOME/.moon}
 LINK=${LINK//\'/}
 RPATH="$LIBDIR:/usr/lib/llvm-19/lib:/usr/lib64/llvm19/lib:/usr/lib/llvm19/lib:/home/linuxbrew/.linuxbrew/opt/llvm@19/lib"
