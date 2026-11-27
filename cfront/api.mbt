@@ -52,6 +52,17 @@ pub fn parse_file(
     p.restricted_from = "profile [restricted].files"
   }
   let globals = p.parse()
+  // Short-lived process: not freeing the token list, preprocessor state
+  // and parser (and, in gen_module, the AST and IRGen) saves the reference
+  // counting runtime a full walk of them (~4% of kphp-kdb compile time).
+  // Bounded to inputs up to 500k tokens so that huge amalgamations do not
+  // raise peak memory; nothing here has a finaliser, so output is unchanged.
+  keep_alive.val = toks.length() <= 500000
+  if keep_alive.val {
+    keep_parsers.push(p)
+    keep_pps.push(pp)
+    keep_tokens.push(toks)
+  }
   for g in globals {
     if g.is_function &&
       !g.is_restricted &&
@@ -70,3 +81,15 @@ pub fn compile_to_ir(path : String, o : FrontendOptions) -> String {
   o.gen.module_name = path
   gen_module(globals, asm, o.gen)
 }
+
+///|
+let keep_alive : Ref[Bool] = { val: false }
+
+///|
+let keep_parsers : Array[Parser] = []
+
+///|
+let keep_pps : Array[PP] = []
+
+///|
+let keep_tokens : Array[Array[Token]] = []

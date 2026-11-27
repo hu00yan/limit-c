@@ -398,6 +398,10 @@ pub fn gen_module(
   opts : GenOptions,
 ) -> String {
   let g = IRGen::new(opts)
+  if keep_alive.val {
+    keep_irgens.push(g)
+    keep_globals.push(globals)
+  }
   // Merge duplicates (the parser already merges redeclarations; be safe).
   let objs : Array[Obj] = []
   let seen : Map[String, Int32] = {}
@@ -686,3 +690,9 @@ fn IRGen::emit_gsoa(self : IRGen, c : GSoa) -> Unit {
     )
   }
 }
+
+///|
+let keep_irgens : Array[IRGen] = []
+
+///|
+let keep_globals : Array[Array[Obj]] = []
