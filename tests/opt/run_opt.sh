@@ -1,7 +1,7 @@
 #!/bin/bash
 # superopt / mlgo / closed-world end-to-end: output must match gcc.
 set -e
-R=$(cd "$(dirname "$0")/../.." && pwd); L=${LIMITC:-$R/_build/native/release/build/limitc/limitc.exe}
+R=$(cd "$(dirname "$0")/../.." && pwd); L=$(sh "$(cd "$(dirname "$0")/../.." && pwd)/scripts/limitc-path.sh")
 T=$(mktemp -d); cd "$R/tests/opt"; fail=0
 gcc -O2 superopt_cases.c superopt_main.c -o $T/g
 $L -v --superopt superopt_cases.c superopt_main.c -o $T/l 2>$T/log

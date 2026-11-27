@@ -7,7 +7,7 @@
 #   repeat 2-4 on a schedule (cron / CI), keeping the newest profile in the repo.
 # Demo on a small C program; asserts the pipeline runs and output is unchanged.
 set -e
-R=$(cd "$(dirname "$0")/../.." && pwd); L=${LIMITC:-$R/_build/native/release/build/limitc/limitc.exe}
+R=$(cd "$(dirname "$0")/../.." && pwd); L=$(sh "$(cd "$(dirname "$0")/../.." && pwd)/scripts/limitc-path.sh")
 T=$(mktemp -d); cd $T
 cat > app.c <<'C'
 #include <stdio.h>

@@ -5,7 +5,7 @@ set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 K="${KPHP:-$root/bench-src/kphp-kdb}"
-L="${LIMITC:-$root/_build/native/debug/build/limitc/limitc.exe}"
+L="$(sh "$(cd "$(dirname "$0")/../.." && pwd)/scripts/limitc-path.sh")"
 out="${TMPDIR:-/tmp}/limitc-kphp"; mkdir -p "$out"
 FLAGS="-O2 -fcommon -fwrapv -fno-strict-aliasing -I $K/common -I $K/binlog -I $K/net -I $K/kfs -I $K/drinkless -I $K"
 SRC="$K/common/crc32.c $K/common/md5.c $K/common/kdb-data-common.c $here/kphp_smoke.c"
