@@ -104,6 +104,11 @@ fn Parser::string_initializer(self : Parser, init : Initializer) -> Unit {
 fn Parser::count_array_init_elements(self : Parser, ty : CType) -> Int32 {
   let save = self.pos
   let dummy = new_initializer(ty.elem(), self.tok(), true)
+  // A scalar element's initializer is one assignment-expression or one
+  // braced list, so it ends at the first ',' or '}' outside brackets; only
+  // the count is needed here (the real pass parses and diagnoses it), so
+  // skip its tokens instead of parsing it twice.
+  let scalar = ty.elem().is_scalar()
   let mut i = 0
   let mut max = 0
   let mut first = true
@@ -120,6 +125,8 @@ fn Parser::count_array_init_elements(self : Parser, ty : CType) -> Int32 {
       }
       self.skip("]")
       self.designation(dummy)
+    } else if scalar {
+      self.skip_scalar_initializer()
     } else {
       self.initializer2(dummy)
     }
@@ -746,4 +753,33 @@ fn Parser::gvar_initializer(self : Parser, v : Obj) -> Unit {
   v.init_data = Bytes::from_fixedarray(buf)
   v.rels = rels
   v.has_init = true
+}
+
+///|
+/// Skip one scalar initializer: tokens up to the next top-level ',' or '}'.
+fn Parser::skip_scalar_initializer(self : Parser) -> Unit {
+  let mut depth = 0
+  while true {
+    let t = self.tok()
+    if t.kind == KEOF {
+      return
+    }
+    if t.kind == KPunct {
+      match t.text {
+        "(" | "[" | "{" => depth += 1
+        ")" | "]" | "}" => {
+          if depth == 0 {
+            return
+          }
+          depth -= 1
+        }
+        "," =>
+          if depth == 0 {
+            return
+          }
+        _ => ()
+      }
+    }
+    let _ = self.next()
+  }
 }
