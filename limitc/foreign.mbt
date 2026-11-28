@@ -464,6 +464,7 @@ fn Driver::unify(d : Driver, m : @llvm.Module, fr : Foreign) -> Unit {
   // aarch64 "+v8a,+outline-atomics") would block inlining with functions
   // that use the TargetMachine's features: drop them when the target has them
   let _ = m.strip_features_subset(d.feature_superset())
+  let _ = m.wrap_fp128_intrinsics()
   if fr.langs.contains("rust") {
     let n2 = m.internalize_rust(fr.native_undefs())
     if d.verbose {

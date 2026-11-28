@@ -413,3 +413,41 @@ MOONBIT_FFI_EXPORT moonbit_bytes_t lc_host_features(void) {
   LLVMDisposeMessage(t);
   return b;
 }
+/* LLVM 19's inliner constant-folds calls without TargetLibraryInfo, and
+   ConstantFoldScalarCall1 dereferences that null TLI for most fp128 math
+   intrinsics (llvm.sqrt.f128, llvm.floor.f128, llvm.pow.f128, ...) with a
+   constant argument: opt -O2 segfaults. Zig's f128 and Fortran's real(16)
+   emit them. Route each such call through a noinline internal wrapper; f128
+   arithmetic is a library call anyway, so the extra call costs nothing that
+   matters. Returns the number of intrinsics wrapped. */
+MOONBIT_FFI_EXPORT int lc_wrap_fp128_intrinsics(LLVMModuleRef m) {
+  int n = 0;
+  LLVMContextRef c = LLVMGetModuleContext(m);
+  for (LLVMValueRef f = LLVMGetFirstFunction(m), nx; f; f = nx) {
+    nx = LLVMGetNextFunction(f);
+    if (!LLVMGetIntrinsicID(f) || !LLVMGetFirstUse(f)) continue;
+    LLVMTypeRef ft = LLVMGlobalGetValueType(f);
+    if (LLVMGetTypeKind(LLVMGetReturnType(ft)) != LLVMFP128TypeKind || LLVMCountParamTypes(ft) > 8) continue;
+    size_t nl; const char *name = LLVMGetValueName2(f, &nl);
+    if (!strncmp(name, "llvm.fabs.", 10) || !strncmp(name, "llvm.copysign.", 14) ||
+        !strncmp(name, "llvm.canonicalize.", 18)) continue;
+    char wn[256]; snprintf(wn, sizeof wn, "__lc_wrap.%.*s", (int)nl, name);
+    LLVMValueRef w = LLVMAddFunction(m, wn, ft);
+    LLVMSetLinkage(w, LLVMInternalLinkage);
+    unsigned k = LLVMGetEnumAttributeKindForName("noinline", 8);
+    LLVMAddAttributeAtIndex(w, LLVMAttributeFunctionIndex, LLVMCreateEnumAttribute(c, k, 0));
+    k = LLVMGetEnumAttributeKindForName("nounwind", 8);
+    LLVMAddAttributeAtIndex(w, LLVMAttributeFunctionIndex, LLVMCreateEnumAttribute(c, k, 0));
+    LLVMReplaceAllUsesWith(f, w);
+    LLVMBasicBlockRef bb = LLVMAppendBasicBlockInContext(c, w, "e");
+    LLVMBuilderRef b = LLVMCreateBuilderInContext(c);
+    LLVMPositionBuilderAtEnd(b, bb);
+    unsigned np = LLVMCountParams(w);
+    LLVMValueRef args[8];
+    for (unsigned i = 0; i < np; i++) args[i] = LLVMGetParam(w, i);
+    LLVMBuildRet(b, LLVMBuildCall2(b, ft, f, args, np, ""));
+    LLVMDisposeBuilder(b);
+    n++;
+  }
+  return n;
+}

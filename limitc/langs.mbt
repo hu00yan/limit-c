@@ -266,7 +266,7 @@ fn Driver::add_runtime(
   fr : Foreign,
 ) -> Unit {
   match lang {
-    "zig" => () // Zig's std is compiled into the bitcode; libc via the link driver
+    "zig" => fr.add_flags(d.zig_rt(tool))
     "fortran" => {
       let rt = match @env.get_env_var("LIMITC_FLANG_RT") {
         Some(p) if p != "" => p
@@ -300,4 +300,47 @@ fn Driver::add_runtime(
         fr.add_flags("-lphobos2-ldc -ldruntime-ldc -lpthread -lm -ldl -lrt -lz")
       }
   }
+}
+
+///|
+/// Zig's compiler_rt (128/256-bit integer and f128 helpers such as
+/// __muloti4, __udivei4, sqrtq that libgcc lacks), built once per Zig
+/// version and target into $XDG_CACHE_HOME/limitc. Its copies of libc/libm
+/// functions (memcpy, sin, ...) are made local so they never replace the C
+/// library's; it is an archive, so it is linked only when needed.
+fn Driver::zig_rt(d : Driver, zig : String) -> String {
+  let (_, ver) = capture(zig + " version")
+  let ver = ver.trim(chars=" \t\r\n").to_string()
+  let arch = if d.cross() { "aarch64" } else { "x86_64" }
+  let cdir = env_or("XDG_CACHE_HOME", env_or("HOME", "/tmp") + "/.cache") +
+    "/limitc"
+  let out = cdir + "/zigrt-" + ver + "-" + arch + ".a"
+  if @fs.path_exists(out) {
+    return out
+  }
+  let w = tmp_dir()
+  let target = if d.cross() { " -target aarch64-linux-gnu -mcpu baseline" } else { "" }
+  let script =
+    #|set -e
+    #|cd "$W"
+    #|lib=$("$Z" env | sed -n 's/.*"lib_dir": *"\([^"]*\)".*/\1/p')
+    #|"$Z" build-lib "$lib/compiler_rt.zig" -O ReleaseFast -fPIC -lc --name zigrt $T --cache-dir "$C/zig-local" -femit-bin=rt.a
+    #|ar x rt.a
+    #|o=$(ar t rt.a | head -1); o=${o#./}
+    #|for l in libc.so.6 libm.so.6; do nm -D --defined-only "$(gcc -print-file-name=$l)"; done | awk '{print $NF}' | sed 's/@.*//' | sort -u > libc.syms
+    #|nm -g --defined-only "$o" | awk '{print $NF}' | sort -u > rt.syms
+    #|comm -12 rt.syms libc.syms > local.syms
+    #|oc=$(command -v llvm-objcopy-19 || command -v llvm-objcopy || echo objcopy)
+    #|"$oc" --localize-symbols=local.syms "$o"
+    #|rm -f out.a; ar rcs out.a "$o"
+    #|mkdir -p "$C"; mv out.a "$OUT.tmp$$"; mv "$OUT.tmp$$" "$OUT"
+  let (rc, log) = capture(
+    "W=" + shell_quote(w) + " Z=" + shell_quote(zig) + " T=" + shell_quote(target) +
+    " C=" + shell_quote(cdir) + " OUT=" + shell_quote(out) + " sh -c " + shell_quote(script),
+  )
+  let _ = @llvm.system("rm -rf " + shell_quote(w))
+  if rc != 0 {
+    @cfront.die("building Zig's compiler_rt failed:\n" + log)
+  }
+  out
 }

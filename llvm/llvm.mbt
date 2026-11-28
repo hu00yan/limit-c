@@ -497,6 +497,17 @@ pub fn Module::internalize_rust(self : Module, keep : Array[String]) -> Int32 {
 extern "C" fn lc_strip_features_subset(m : Module, allowed : Bytes) -> Int32 = "lc_strip_features_subset"
 
 ///|
+#borrow(m)
+extern "C" fn lc_wrap_fp128_intrinsics(m : Module) -> Int32 = "lc_wrap_fp128_intrinsics"
+
+///|
+/// Work around LLVM 19 crashing on constant-argument fp128 math intrinsics
+/// in the inliner: calls go through noinline wrappers. Returns how many.
+pub fn Module::wrap_fp128_intrinsics(self : Module) -> Int32 {
+  lc_wrap_fp128_intrinsics(self)
+}
+
+///|
 extern "C" fn lc_host_features() -> Bytes = "lc_host_features"
 
 ///|

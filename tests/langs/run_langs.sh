@@ -31,17 +31,20 @@ fake() { # name real-tool version-flag sed-expr: a wrapper reporting another LLV
 }
 mismatch() { # lang env var fake main src ref [link args]
   local lang=$1 var=$2 tool=$3 main=$4 src=$5; shift 5
-  if env "$var=$T/$tool" "$L" -O2 "$H/$main" "$H/$src" -o "$T/$lang.mm" "$@" 2>"$T/log" && grep -q "uses LLVM 20, limitc uses LLVM 19" "$T/log" && "$T/$lang.mm" 2>&1 | cmp -s - "$T/$lang.ref"; then ok "$lang: LLVM 20 compiler -> warning, separate compilation, same output"; else bad "$lang: LLVM mismatch fallback"; fi
+  if env "$var=$T/$tool" XDG_CACHE_HOME="$T/cache" "$L" -O2 "$H/$main" "$H/$src" -o "$T/$lang.mm" "$@" 2>"$T/log" && grep -q "uses LLVM 20, limitc uses LLVM 19" "$T/log" && "$T/$lang.mm" 2>&1 | cmp -s - "$T/$lang.ref"; then ok "$lang: LLVM 20 compiler -> warning, separate compilation, same output"; else bad "$lang: LLVM mismatch fallback"; fi
 }
 # --- Zig
 if command -v zig >/dev/null && [ "$(zig version | cut -d. -f1-2)" = 0.14 ]; then
   zig build-obj -O ReleaseFast -lc -fPIC --cache-dir "$T/zc" "$H/zlib.zig" -femit-bin="$T/zref.o" 2>"$T/log" && gcc -O2 "$H/zmain.c" "$T/zref.o" -o "$T/zref"
   check_lang zig zmain.c zlib.zig zig_mix zig_calls_c "$T/zref"
+  zig build-obj -O ReleaseFast -lc -fPIC --cache-dir "$T/zc" "$H/zrt.zig" -femit-bin="$T/zrt.o" 2>"$T/log" && zig cc -O2 "$H/zrtmain.c" "$T/zrt.o" -o "$T/zrtref" && "$T/zrtref" > "$T/zrt.ref"
+  if "$L" -O2 "$H/zrtmain.c" "$H/zrt.zig" -o "$T/zrt" 2>"$T/log" && "$T/zrt" | cmp -s - "$T/zrt.ref" && ! nm "$T/zrt" | grep -qE " [TW] (memcpy|memset|sqrt|sin)$"; then ok "zig: compiler_rt helpers (i128/u256/f128) linked, libc memcpy not replaced"; else bad "zig compiler_rt"; fi
   fake zig20 zig version 's/^0\.14\./0.15./'
   mismatch zig LIMITC_ZIG zig20 zmain.c zlib.zig
   if command -v aarch64-linux-gnu-gcc >/dev/null; then
     . "$root/tests/aarch64/env.sh"
     if "$L" --target=aarch64-linux-gnu -O2 "$H/zmain.c" "$H/zlib.zig" -o "$T/za64" 2>"$T/log" && file "$T/za64" | grep -q aarch64 && $A64_RUN "$T/za64" 2>&1 | cmp -s - "$T/zig.ref"; then ok "zig: aarch64 cross, run under qemu"; else bad "zig aarch64"; fi
+    if "$L" --target=aarch64-linux-gnu -O2 "$H/zrtmain.c" "$H/zrt.zig" -o "$T/zrta64" 2>"$T/log" && $A64_RUN "$T/zrta64" 2>&1 | cmp -s - "$T/zrt.ref"; then ok "zig: aarch64 compiler_rt helpers"; else bad "zig aarch64 compiler_rt"; fi
   fi
 else skipped="$skipped zig(needs zig 0.14.x)"; fi
 # --- Fortran
