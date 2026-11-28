@@ -226,6 +226,12 @@ fn convert_number(t : Token) -> Unit {
     parse_hex_float(body)
   } else {
     @string.parse_double(body) catch {
+      // out of double range but valid as long double (1e4000L, 1e-4940L):
+      // the exact value comes from ldouble_lit_exact
+      _ if ty.kind == TLDouble && ldouble_lit_exact(s) is Some(_) => {
+        let neg_exp = body.contains("e-") || body.contains("E-")
+        if neg_exp { 0.0 } else { 1.0 / 0.0 }
+      }
       _ => {
         error_tok(t, "invalid numeric constant")
         0.0

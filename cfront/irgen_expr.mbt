@@ -510,7 +510,15 @@ fn IRGen::num(self : IRGen, n : Node) -> String {
   ignore(self)
   let t = n.t()
   if t.is_flonum() {
-    float_const(t, n.fval)
+    match (t.kind, ldouble_node_words(n)) {
+      (TLDouble, Some((lo, hi))) =>
+        if is_a64() {
+          "0xL" + hex64(lo) + hex64(hi)
+        } else {
+          "0xK" + hex16(hi) + hex64(lo)
+        }
+      _ => float_const(t, n.fval)
+    }
   } else if t.kind == TPtr {
     if n.ival == 0L {
       "null"

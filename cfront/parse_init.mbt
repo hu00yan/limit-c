@@ -676,7 +676,10 @@ fn Parser::write_gvar_data(
         return
       }
       if ty.kind == TLDouble {
-        let (lo, hi) = ldouble_words(self.eval_double(e))
+        let (lo, hi) = match ldouble_node_words(e) {
+          Some(w) => w
+          None => ldouble_words(self.eval_double(e))
+        }
         write_buf(buf, offset, lo, 8)
         write_buf(buf, offset + 8, hi, 8)
         return
