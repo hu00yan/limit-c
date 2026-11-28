@@ -261,3 +261,98 @@ MOONBIT_FFI_EXPORT moonbit_bytes_t lc_llvm_libdir(void) {
   memcpy(b, p, n);
   return b;
 }
+
+/* ---- foreign IR: archives with LLVM bitcode members (rustc/clang
+   -flto / linker-plugin-lto), selective attribute removal, internalizing
+   Rust-mangled symbols ---- */
+static int lc_is_bc(const unsigned char *p, size_t n) {
+  return n >= 4 && ((p[0] == 'B' && p[1] == 'C' && p[2] == 0xC0 && p[3] == 0xDE) ||
+                    (p[0] == 0xDE && p[1] == 0xC0 && p[2] == 0x17 && p[3] == 0x0B));
+}
+/* Split archive `path` into outdir/NNNNN.bc (bitcode) and outdir/NNNNN.o
+   (everything else that looks like ELF). Returns the number of bitcode
+   members, or -1 on error. Handles GNU long names ("//") and skips the
+   symbol tables ("/", "/SYM64/") and Rust metadata (lib.rmeta). */
+MOONBIT_FFI_EXPORT int lc_ar_split(moonbit_bytes_t path, moonbit_bytes_t outdir) {
+  FILE *f = fopen((const char *)path, "rb");
+  if (!f) return -1;
+  fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
+  unsigned char *buf = malloc(sz > 0 ? sz : 1);
+  if (fread(buf, 1, sz, f) != (size_t)sz) { fclose(f); free(buf); return -1; }
+  fclose(f);
+  if (sz < 8 || memcmp(buf, "!<arch>\n", 8) != 0) { free(buf); return -1; }
+  long off = 8; int nbc = 0, idx = 0;
+  while (off + 60 <= sz) {
+    unsigned char *h = buf + off;
+    char name[17]; memcpy(name, h, 16); name[16] = 0;
+    char szs[11]; memcpy(szs, h + 48, 10); szs[10] = 0;
+    long msz = atol(szs);
+    unsigned char *data = h + 60;
+    if (off + 60 + msz > sz) break;
+    int skip = (name[0] == '/' && (name[1] == ' ' || name[1] == '/' || strncmp(name, "/SYM64/", 7) == 0));
+    if (!skip && strncmp(name, "lib.rmeta", 9) == 0) skip = 1;
+    if (!skip) {
+      int bc = lc_is_bc(data, msz);
+      int elf = msz >= 4 && data[0] == 0x7f && data[1] == 'E' && data[2] == 'L' && data[3] == 'F';
+      if (bc || elf) {
+        char out[4096];
+        snprintf(out, sizeof out, "%s/%05d.%s", (const char *)outdir, idx++, bc ? "bc" : "o");
+        FILE *o = fopen(out, "wb");
+        if (!o) { free(buf); return -1; }
+        fwrite(data, 1, msz, o); fclose(o);
+        if (bc) nbc++;
+      }
+    }
+    off += 60 + msz + (msz & 1);
+  }
+  free(buf);
+  return nbc;
+}
+/* 1 if the file starts with LLVM bitcode (raw or wrapper). */
+MOONBIT_FFI_EXPORT int lc_file_is_bc(moonbit_bytes_t path) {
+  FILE *f = fopen((const char *)path, "rb");
+  if (!f) return 0;
+  unsigned char b[4]; size_t n = fread(b, 1, 4, f); fclose(f);
+  return lc_is_bc(b, n);
+}
+/* Remove string attribute key from every function where its value is one
+   of the comma-separated `vals`. Returns the number of functions changed. */
+MOONBIT_FFI_EXPORT int lc_fn_attr_remove_if(LLVMModuleRef m, moonbit_bytes_t key, moonbit_bytes_t vals) {
+  const char *k = (const char *)key; int n = 0;
+  for (LLVMValueRef f = LLVMGetFirstFunction(m); f; f = LLVMGetNextFunction(f)) {
+    LLVMAttributeRef a = LLVMGetStringAttributeAtIndex(f, LLVMAttributeFunctionIndex, k, strlen(k));
+    if (!a) continue;
+    unsigned vl; const char *v = LLVMGetStringAttributeValue(a, &vl);
+    char pat[256]; snprintf(pat, sizeof pat, ",%.*s,", (int)vl, v);
+    if (strstr((const char *)vals, pat)) {
+      LLVMRemoveStringAttributeAtIndex(f, LLVMAttributeFunctionIndex, k, strlen(k)); n++;
+    }
+  }
+  return n;
+}
+static int lc_rust_mangled(const char *s, size_t n) {
+  if (n > 2 && s[0] == '_' && s[1] == 'R') return 1;
+  /* legacy: _ZN...17h<16 hex>E */
+  if (n > 24 && strncmp(s, "_ZN", 3) == 0 && s[n - 1] == 'E' && s[n - 18] == 'h' && s[n - 19] == '7' && s[n - 20] == '1') return 1;
+  return 0;
+}
+/* Internalize defined Rust-mangled functions/globals not named in keep_csv
+   (symbols that native objects reference). C cannot name them, so once all
+   Rust bitcode is in the module nothing else can. */
+MOONBIT_FFI_EXPORT int lc_internalize_rust(LLVMModuleRef m, moonbit_bytes_t keep_csv) {
+  const char *keep = (const char *)keep_csv; int n = 0;
+  for (int pass = 0; pass < 2; pass++) {
+    LLVMValueRef v = pass == 0 ? LLVMGetFirstFunction(m) : LLVMGetFirstGlobal(m);
+    for (; v; v = pass == 0 ? LLVMGetNextFunction(v) : LLVMGetNextGlobal(v)) {
+      if (LLVMIsDeclaration(v)) continue;
+      size_t len; const char *name = LLVMGetValueName2(v, &len);
+      if (!lc_rust_mangled(name, len)) continue;
+      LLVMLinkage l = LLVMGetLinkage(v);
+      if (l != LLVMExternalLinkage) continue;
+      char pat[2048]; snprintf(pat, sizeof pat, ",%.*s,", (int)len, name);
+      if (strstr(keep, pat)) continue;
+      LLVMSetLinkage(v, LLVMInternalLinkage); LLVMSetVisibility(v, LLVMDefaultVisibility); n++;
+    }
+  }
+  return n;
+}

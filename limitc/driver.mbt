@@ -1,6 +1,7 @@
 // limitc: pure-MoonBit compiler driver.
 //   C      -> cfront (MoonBit) -> LLVM IR text -> libLLVM (in-process FFI)
 //   C++    -> clang++ -emit-llvm (frontend only, no LLVM passes) -> .bc -> libLLVM
+//   Rust   -> rustc/cargo staticlib with bitcode members -> libLLVM (foreign.mbt)
 // All modules go through one MoonBit-driven optimise + emit path.
 
 ///|
@@ -34,6 +35,7 @@ struct Driver {
   mut strict_aliasing : Bool
   mut target : String // "" = host; else e.g. aarch64-linux-gnu
   mut char_unsigned : Bool? // -funsigned-char / -fsigned-char
+  rustc_args : Array[String] // -Xrustc ARG
 }
 
 ///|
@@ -59,6 +61,8 @@ fn usage() -> Unit {
       #|                       semantics: O3+LTO, MLGO, Polly, superopt, closed-world
       #|                       when safe, PGO/BOLT when a profile exists
       #|  -v                   timings
+      #|  inputs: .c .cpp/.cc .rs (crate root) Cargo.toml .ll .bc .o .a; Rust and
+      #|  archives with LLVM bitcode join the one LTO module (-Xrustc ARG: to rustc)
     ),
   )
 }
@@ -128,6 +132,7 @@ fn parse_args(args : Array[String]) -> Driver {
     strict_aliasing: true,
     target: "",
     char_unsigned: None,
+    rustc_args: [],
   }
   let mut i = 1
   let n = args.length()
@@ -175,6 +180,10 @@ fn parse_args(args : Array[String]) -> Driver {
       "--stoke" => d.stoke = true
       "-o" => {
         d.output = take(i)
+        i += 1
+      }
+      "-Xrustc" => {
+        d.rustc_args.push(take(i))
         i += 1
       }
       "-I" => {
@@ -723,6 +732,11 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
   let ctx = @llvm.Context::new()
   if d.mode == "c" || d.mode == "S" {
     for f in d.inputs {
+      if is_foreign(f) {
+        @cfront.die(
+          "\{f}: Rust inputs are compiled in link mode (limitc main.c lib.rs -o app)",
+        )
+      }
       let m = d.optimize(ctx, d.module_for(ctx, f, prof), tm, false)
       let ext = if d.mode == "S" {
         if d.emit_llvm {
@@ -748,8 +762,18 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
   let objs = []
   let mut any_cxx = false
   let src = []
+  let fr = Foreign::new()
   for f in d.inputs {
-    if has_ext(f, [".o", ".a", ".so"]) || f.contains(".so.") {
+    if is_rust(f) {
+      d.build_rust(f, fr)
+    } else if is_cargo(f) {
+      d.build_cargo(f, fr)
+    } else if f.has_suffix(".a") {
+      d.add_archive(f, fr)
+    } else if (f.has_suffix(".o") || f.has_suffix(".bc")) &&
+      @llvm.file_is_bitcode(f) {
+      fr.bcs.push(f)
+    } else if has_ext(f, [".o", ".so"]) || f.contains(".so.") {
       objs.push(f)
     } else {
       if is_cxx(f) {
@@ -759,7 +783,7 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
     }
   }
   let tmp_objs = []
-  if src.length() > 0 {
+  if src.length() > 0 || fr.bcs.length() > 0 {
     if d.lto {
       let mut main_m : @llvm.Module? = None
       let t0 = @llvm.now_ns()
@@ -770,6 +794,27 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
           Some(mm) => mm.link(m)
         }
       }
+      for f in fr.bcs {
+        let m = ctx.parse_file(f)
+        m.set_target(tm)
+        match main_m {
+          None => main_m = Some(m)
+          Some(mm) => mm.link(m)
+        }
+      }
+      d.unify(main_m.unwrap(), fr)
+      if d.closed_world && fr.natives.length() > 0 {
+        // foreign runtimes (Rust std ...) reference symbols of the module
+        let keep = fr.native_undefs()
+        keep.push("main")
+        let n = main_m.unwrap().internalize(keep)
+        d.closed_world = false
+        if d.verbose {
+          @cfront.eprint(
+            "[limitc] closed-world: internalized \{n} symbols (kept \{keep.length()} referenced by native runtime objects)\n",
+          )
+        }
+      }
       timed(d, "frontend+link all modules", t0)
       let m = d.optimize(ctx, main_m.unwrap(), tm, true)
       let o = tmp_path(".o")
@@ -778,6 +823,15 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
     } else {
       for f in src {
         let m = d.optimize(ctx, d.module_for(ctx, f, prof), tm, false)
+        let o = tmp_path(".o")
+        m.emit_object(tm, o)
+        tmp_objs.push(o)
+      }
+      for f in fr.bcs {
+        let m0 = ctx.parse_file(f)
+        m0.set_target(tm)
+        d.unify(m0, Foreign::new())
+        let m = d.optimize(ctx, m0, tm, false)
         let o = tmp_path(".o")
         m.emit_object(tm, o)
         tmp_objs.push(o)
@@ -796,7 +850,13 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
   for o in objs {
     parts.push(shell_quote(o))
   }
+  for o in fr.natives {
+    parts.push(shell_quote(o))
+  }
   for l in d.link_args {
+    parts.push(shell_quote(l))
+  }
+  for l in fr.flags {
     parts.push(shell_quote(l))
   }
   for l in d.x.link_args(any_cxx) {
@@ -809,6 +869,7 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
   for o in tmp_objs {
     let _ = @llvm.system("rm -f " + o)
   }
+  fr.cleanup()
   if rc != 0 {
     raise @llvm.LLVMError("link failed")
   }

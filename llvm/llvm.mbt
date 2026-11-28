@@ -421,3 +421,48 @@ pub fn TargetMachine::set_bb_sections(
     raise LLVMError("basic block sections: \{last_error()}")
   }
 }
+
+///|
+#borrow(path, outdir)
+extern "C" fn lc_ar_split(path : Bytes, outdir : Bytes) -> Int32 = "lc_ar_split"
+
+///|
+#borrow(path)
+extern "C" fn lc_file_is_bc(path : Bytes) -> Int32 = "lc_file_is_bc"
+
+///|
+#borrow(m, key, vals)
+extern "C" fn lc_fn_attr_remove_if(m : Module, key : Bytes, vals : Bytes) -> Int32 = "lc_fn_attr_remove_if"
+
+///|
+#borrow(m, keep)
+extern "C" fn lc_internalize_rust(m : Module, keep : Bytes) -> Int32 = "lc_internalize_rust"
+
+///|
+/// Split an ar archive into `outdir/NNNNN.bc` (LLVM bitcode members) and
+/// `outdir/NNNNN.o` (ELF members). Returns the number of bitcode members;
+/// -1 if the file is not a readable archive.
+pub fn ar_split(path : String, outdir : String) -> Int32 {
+  lc_ar_split(cstr(path), cstr(outdir))
+}
+
+///|
+pub fn file_is_bitcode(path : String) -> Bool {
+  lc_file_is_bc(cstr(path)) != 0
+}
+
+///|
+/// Remove string function attribute `key` where its value is in `vals`.
+pub fn Module::remove_fn_attr_if(
+  self : Module,
+  key : String,
+  vals : Array[String],
+) -> Int32 {
+  lc_fn_attr_remove_if(self, cstr(key), cstr("," + vals.join(",") + ","))
+}
+
+///|
+/// Internalize defined Rust-mangled symbols except those in `keep`.
+pub fn Module::internalize_rust(self : Module, keep : Array[String]) -> Int32 {
+  lc_internalize_rust(self, cstr("," + keep.join(",") + ","))
+}

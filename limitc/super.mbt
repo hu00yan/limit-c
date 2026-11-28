@@ -45,12 +45,14 @@ fn Driver::apply_super(d : Driver) -> Unit {
     })
   // C++: libstdc++ may call user replacements (operator new, ...) by name
   let any_cxx = d.inputs.iter().any(f => is_cxx(f)) || d.lang == "c++"
-  if d.mode == "link" && !has_obj && !exports && !any_cxx {
+  // Rust/Cargo: std's native objects call into the crate (__rust_alloc ...)
+  let any_foreign = d.inputs.iter().any(f => is_foreign(f))
+  if d.mode == "link" && !has_obj && !exports && !any_cxx && !any_foreign {
     d.closed_world = true
     notes.push("closed-world")
   } else {
     notes.push(
-      "closed-world skipped (objects, C++ or exported symbols in link)",
+      "closed-world skipped (objects, C++, Rust or exported symbols in link)",
     )
   }
   // profiles, if any were collected
