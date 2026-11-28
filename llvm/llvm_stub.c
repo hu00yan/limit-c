@@ -27,17 +27,21 @@ MOONBIT_FFI_EXPORT moonbit_bytes_t lc_last_error(void) {
   return b;
 }
 
+// Targets are referenced weakly: a libLLVM built without one of them (e.g. a
+// custom X86-only build for --mlgo-regalloc) still loads; using the missing
+// target then fails with LLVM's "No available targets" error.
+#define LC_TARGETS(X) X(X86) X(AArch64)
+#define LC_WEAK(T) _Pragma(LC_STR(weak LLVMInitialize##T##TargetInfo)) _Pragma(LC_STR(weak LLVMInitialize##T##Target)) \
+  _Pragma(LC_STR(weak LLVMInitialize##T##TargetMC)) _Pragma(LC_STR(weak LLVMInitialize##T##AsmPrinter)) \
+  _Pragma(LC_STR(weak LLVMInitialize##T##AsmParser))
+#define LC_STR(x) #x
+LC_TARGETS(LC_WEAK)
+#define LC_INIT(T) if (LLVMInitialize##T##Target && LLVMInitialize##T##TargetInfo && LLVMInitialize##T##TargetMC && \
+                       LLVMInitialize##T##AsmPrinter && LLVMInitialize##T##AsmParser) { \
+    LLVMInitialize##T##TargetInfo(); LLVMInitialize##T##Target(); LLVMInitialize##T##TargetMC(); \
+    LLVMInitialize##T##AsmPrinter(); LLVMInitialize##T##AsmParser(); }
 MOONBIT_FFI_EXPORT void lc_init(void) {
-  LLVMInitializeX86TargetInfo();
-  LLVMInitializeX86Target();
-  LLVMInitializeX86TargetMC();
-  LLVMInitializeX86AsmPrinter();
-  LLVMInitializeX86AsmParser();
-  LLVMInitializeAArch64TargetInfo();
-  LLVMInitializeAArch64Target();
-  LLVMInitializeAArch64TargetMC();
-  LLVMInitializeAArch64AsmPrinter();
-  LLVMInitializeAArch64AsmParser();
+  LC_TARGETS(LC_INIT)
 }
 
 // Default target triple of the loaded libLLVM (the host's).
