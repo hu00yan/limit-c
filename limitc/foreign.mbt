@@ -59,7 +59,21 @@ fn is_cargo(f : String) -> Bool {
 ///|
 /// Inputs handled here (not by cfront/clang++) in link mode.
 fn is_foreign(f : String) -> Bool {
-  is_rust(f) || is_cargo(f)
+  is_rust(f) || is_cargo(f) || lang_of_ext(f) != ""
+}
+
+///|
+/// Languages compiled by an LLVM-based compiler to bitcode (build_tool).
+fn lang_of_ext(f : String) -> String {
+  if f.has_suffix(".zig") {
+    "zig"
+  } else if has_ext(f, [".f90", ".f95", ".f03", ".f08", ".f", ".for", ".F90", ".F95", ".F03", ".F08", ".F"]) {
+    "fortran"
+  } else if f.has_suffix(".d") {
+    "d"
+  } else {
+    ""
+  }
 }
 
 ///|
@@ -230,13 +244,14 @@ fn Driver::build_rust(d : Driver, f : String, fr : Foreign) -> Unit {
     "--target",
     rust_target(d),
   ]
-  if !d.rustc_args.iter().any(a => a.has_prefix("--edition")) {
+  let rargs = d.lang_args.get("rustc").unwrap_or([])
+  if !rargs.iter().any(a => a.has_prefix("--edition")) {
     parts.push("--edition=2021")
   }
   for x in d.rust_codegen_flags(merge) {
     parts.push(x)
   }
-  for x in d.rustc_args {
+  for x in rargs {
     parts.push(shell_quote(x))
   }
   parts.push("-o")
@@ -445,6 +460,10 @@ fn Foreign::native_undefs(fr : Foreign) -> Array[String] {
 fn Driver::unify(d : Driver, m : @llvm.Module, fr : Foreign) -> Unit {
   let n1 = m.remove_fn_attr_if("target-cpu", ["x86-64", "generic"])
   let _ = m.remove_fn_attr_if("tune-cpu", ["generic"])
+  // baseline feature lists (clang "+cmov,+cx8,...", LDC "+cx16", rustc
+  // aarch64 "+v8a,+outline-atomics") would block inlining with functions
+  // that use the TargetMachine's features: drop them when the target has them
+  let _ = m.strip_features_subset(d.feature_superset())
   if fr.langs.contains("rust") {
     let n2 = m.internalize_rust(fr.native_undefs())
     if d.verbose {
@@ -453,4 +472,23 @@ fn Driver::unify(d : Driver, m : @llvm.Module, fr : Foreign) -> Unit {
       )
     }
   }
+}
+
+///|
+/// Features every function compiled by limitc for this target has: the
+/// architecture baseline, plus the host's when compiling for -march=native.
+fn Driver::feature_superset(d : Driver) -> Array[String] {
+  let r = match d.arch() {
+    @cfront.AArch64 => ["neon", "fp-armv8", "v8a", "outline-atomics"]
+    _ => ["cmov", "cx8", "fxsr", "mmx", "sse", "sse2", "x87", "64bit"]
+  }
+  if d.cpu == "native" && !d.cross() {
+    for f in @llvm.host_features().split(",") {
+      let f = f.to_string()
+      if f.has_prefix("+") {
+        r.push(f.view(start_offset=1).to_string())
+      }
+    }
+  }
+  r
 }

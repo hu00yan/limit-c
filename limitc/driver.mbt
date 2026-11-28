@@ -35,7 +35,7 @@ struct Driver {
   mut strict_aliasing : Bool
   mut target : String // "" = host; else e.g. aarch64-linux-gnu
   mut char_unsigned : Bool? // -funsigned-char / -fsigned-char
-  rustc_args : Array[String] // -Xrustc ARG
+  lang_args : Map[String, Array[String]] // -Xrustc/-Xzig/-Xflang/-Xldc ARG
 }
 
 ///|
@@ -61,8 +61,9 @@ fn usage() -> Unit {
       #|                       semantics: O3+LTO, MLGO, Polly, superopt, closed-world
       #|                       when safe, PGO/BOLT when a profile exists
       #|  -v                   timings
-      #|  inputs: .c .cpp/.cc .rs (crate root) Cargo.toml .ll .bc .o .a; Rust and
-      #|  archives with LLVM bitcode join the one LTO module (-Xrustc ARG: to rustc)
+      #|  inputs: .c .cpp/.cc .rs (crate root) Cargo.toml .zig .f90/.f .d .ll .bc .o .a
+      #|  Rust, Zig, Fortran (flang), D (LDC) and archives with LLVM bitcode join the
+      #|  one LTO module; -Xrustc/-Xzig/-Xflang/-Xldc ARG pass ARG to that compiler
     ),
   )
 }
@@ -132,7 +133,7 @@ fn parse_args(args : Array[String]) -> Driver {
     strict_aliasing: true,
     target: "",
     char_unsigned: None,
-    rustc_args: [],
+    lang_args: {},
   }
   let mut i = 1
   let n = args.length()
@@ -182,8 +183,12 @@ fn parse_args(args : Array[String]) -> Driver {
         d.output = take(i)
         i += 1
       }
-      "-Xrustc" => {
-        d.rustc_args.push(take(i))
+      "-Xrustc" | "-Xzig" | "-Xflang" | "-Xldc" => {
+        let k = a.view(start_offset=2).to_string()
+        match d.lang_args.get(k) {
+          Some(v) => v.push(take(i))
+          None => d.lang_args[k] = [take(i)]
+        }
         i += 1
       }
       "-I" => {
@@ -734,7 +739,7 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
     for f in d.inputs {
       if is_foreign(f) {
         @cfront.die(
-          "\{f}: Rust inputs are compiled in link mode (limitc main.c lib.rs -o app)",
+          "\{f}: Rust/Zig/Fortran/D inputs are compiled in link mode (limitc main.c lib.rs -o app)",
         )
       }
       let m = d.optimize(ctx, d.module_for(ctx, f, prof), tm, false)
@@ -768,6 +773,8 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
       d.build_rust(f, fr)
     } else if is_cargo(f) {
       d.build_cargo(f, fr)
+    } else if lang_of_ext(f) != "" {
+      d.build_tool(lang_of_ext(f), f, fr)
     } else if f.has_suffix(".a") {
       d.add_archive(f, fr)
     } else if (f.has_suffix(".o") || f.has_suffix(".bc")) &&

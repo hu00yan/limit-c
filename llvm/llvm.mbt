@@ -491,3 +491,30 @@ pub fn Module::remove_fn_attr_if(
 pub fn Module::internalize_rust(self : Module, keep : Array[String]) -> Int32 {
   lc_internalize_rust(self, cstr("," + keep.join(",") + ","))
 }
+
+///|
+#borrow(m, allowed)
+extern "C" fn lc_strip_features_subset(m : Module, allowed : Bytes) -> Int32 = "lc_strip_features_subset"
+
+///|
+extern "C" fn lc_host_features() -> Bytes = "lc_host_features"
+
+///|
+/// Drop "target-features" where every feature is enabled one in `allowed`.
+pub fn Module::strip_features_subset(
+  self : Module,
+  allowed : Array[String],
+) -> Int32 {
+  lc_strip_features_subset(self, cstr("," + allowed.join(",") + ","))
+}
+
+///|
+/// Host CPU features, e.g. "+sse2,+cx16,-avx512f,...".
+pub fn host_features() -> String {
+  let b = lc_host_features()
+  let sb = StringBuilder::new()
+  for x in b {
+    sb.write_char(x.to_int().unsafe_to_char())
+  }
+  sb.to_string()
+}

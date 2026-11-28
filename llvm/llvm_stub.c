@@ -384,3 +384,32 @@ MOONBIT_FFI_EXPORT int lc_internalize_rust(LLVMModuleRef m, moonbit_bytes_t keep
   }
   return n;
 }
+/* Remove "target-features" from functions whose features are all "+x" with x
+   in allowed_csv (",a,b,"): such a function then uses the TargetMachine's
+   features, which include them. Returns the number of functions changed. */
+MOONBIT_FFI_EXPORT int lc_strip_features_subset(LLVMModuleRef m, moonbit_bytes_t allowed_csv) {
+  const char *allowed = (const char *)allowed_csv; int n = 0;
+  const char *k = "target-features";
+  for (LLVMValueRef f = LLVMGetFirstFunction(m); f; f = LLVMGetNextFunction(f)) {
+    LLVMAttributeRef a = LLVMGetStringAttributeAtIndex(f, LLVMAttributeFunctionIndex, k, strlen(k));
+    if (!a) continue;
+    unsigned vl; const char *v = LLVMGetStringAttributeValue(a, &vl);
+    int ok = 1; unsigned i = 0;
+    while (i < vl && ok) {
+      unsigned j = i; while (j < vl && v[j] != ',') j++;
+      if (j == i || v[i] != '+') ok = 0;
+      else { char pat[128]; snprintf(pat, sizeof pat, ",%.*s,", (int)(j - i - 1), v + i + 1); if (!strstr(allowed, pat)) ok = 0; }
+      i = j + 1;
+    }
+    if (ok) { LLVMRemoveStringAttributeAtIndex(f, LLVMAttributeFunctionIndex, k, strlen(k)); n++; }
+  }
+  return n;
+}
+MOONBIT_FFI_EXPORT moonbit_bytes_t lc_host_features(void) {
+  char *t = LLVMGetHostCPUFeatures();
+  size_t n = strlen(t);
+  moonbit_bytes_t b = moonbit_make_bytes(n, 0);
+  memcpy(b, t, n);
+  LLVMDisposeMessage(t);
+  return b;
+}
