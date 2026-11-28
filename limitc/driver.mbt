@@ -395,9 +395,15 @@ fn Driver::module_for(
   }
   if is_cxx(f) || d.lang == "c++" {
     // clang++ as the C++ frontend only: no LLVM passes, our pipeline optimises.
+    // Prefer clang++-19: a random clang++ earlier on PATH (Swift's toolchain
+    // ships one that reports LLVM 17) emits bitcode LLVM 19 cannot parse.
+    let cxx = find_tool("LIMITC_CLANGXX", ["clang++-19", "clang++"])
+    if cxx == "" {
+      @cfront.die("C++ input \{f} needs clang++-19 (or set LIMITC_CLANGXX)")
+    }
     let bc = tmp_path(".bc")
     let parts = [
-      "clang++",
+      cxx,
       "-std=gnu++17",
       "-O2",
       "-Xclang",
