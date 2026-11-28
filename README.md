@@ -50,7 +50,7 @@ passes). The C files go through limitc's own front end. All modules are
 then optimised together by limitc's pipeline (whole-program LTO, PGO,
 BOLT, `-Osuper`, …) and linked with the best available linker
 (mold, then lld, then gold, then the default).
-Requirement: `clang++-19` on `PATH`, needed only when C++ files are present.
+Requirement: `clang++-19` on `PATH` (or `LIMITC_CLANGXX`), needed only when C++ files are present. A plain `clang++` is not used: Swift's toolchain, for example, ships one whose bitcode LLVM 19 rejects.
 
 ```sh
 limitc -O2     main.c physics.cpp -o app          # optimised, whole program

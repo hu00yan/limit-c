@@ -16,6 +16,7 @@
   builds are refused.
 - **Nim, V, Cython, Vala**: their generated C builds with limitc, and the
   output matches each language's own build. Commands are in the README.
+- The C++ front end is always `clang++-19` (override: `LIMITC_CLANGXX`), so a `clang++` from another toolchain earlier on `PATH` (Swift ships one) cannot feed LLVM 19 unreadable bitcode.
 - C front end fixes found along the way:
   - a macro argument is now expanded once (`__COUNTER__` in GLib's
     `G_LIKELY`);
