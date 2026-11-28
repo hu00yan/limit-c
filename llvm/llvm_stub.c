@@ -273,9 +273,35 @@ static int lc_is_bc(const unsigned char *p, size_t n) {
    (everything else that looks like ELF). Returns the number of bitcode
    members, or -1 on error. Handles GNU long names ("//") and skips the
    symbol tables ("/", "/SYM64/") and Rust metadata (lib.rmeta). */
+static uint64_t lc_hash_bytes(uint64_t h, const unsigned char *p, size_t n) {
+  size_t i = 0;
+  for (; i + 8 <= n; i += 8) { uint64_t w; memcpy(&w, p + i, 8); h ^= w; h *= 0x9E3779B97F4A7C15ULL; h ^= h >> 29; }
+  for (; i < n; i++) { h ^= p[i]; h *= 0x100000001B3ULL; }
+  return h;
+}
+/* split with natives = 0 writes only the bitcode members. *sig receives a
+   hash of the names and contents of the ELF members (cache key for the
+   native part). */
+static int lc_ar_split_impl(const char *path, const char *outdir, int natives, uint64_t *sig);
 MOONBIT_FFI_EXPORT int lc_ar_split(moonbit_bytes_t path, moonbit_bytes_t outdir) {
-  FILE *f = fopen((const char *)path, "rb");
+  uint64_t sig; return lc_ar_split_impl((const char *)path, (const char *)outdir, 1, &sig);
+}
+MOONBIT_FFI_EXPORT int lc_ar_split_bc(moonbit_bytes_t path, moonbit_bytes_t outdir) {
+  uint64_t sig; return lc_ar_split_impl((const char *)path, (const char *)outdir, 0, &sig);
+}
+/* hex signature of the native members ("" if not an archive) */
+MOONBIT_FFI_EXPORT moonbit_bytes_t lc_ar_native_sig(moonbit_bytes_t path) {
+  uint64_t sig = 0; char hex[17] = "";
+  if (lc_ar_split_impl((const char *)path, NULL, 0, &sig) >= 0) snprintf(hex, sizeof hex, "%016llx", (unsigned long long)sig);
+  size_t n = strlen(hex);
+  moonbit_bytes_t b = moonbit_make_bytes(n, 0);
+  memcpy(b, hex, n);
+  return b;
+}
+static int lc_ar_split_impl(const char *path, const char *outdir, int natives, uint64_t *sig) {
+  FILE *f = fopen(path, "rb");
   if (!f) return -1;
+  *sig = 0xcbf29ce484222325ULL;
   fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
   unsigned char *buf = malloc(sz > 0 ? sz : 1);
   if (fread(buf, 1, sz, f) != (size_t)sz) { fclose(f); free(buf); return -1; }
@@ -294,14 +320,16 @@ MOONBIT_FFI_EXPORT int lc_ar_split(moonbit_bytes_t path, moonbit_bytes_t outdir)
     if (!skip) {
       int bc = lc_is_bc(data, msz);
       int elf = msz >= 4 && data[0] == 0x7f && data[1] == 'E' && data[2] == 'L' && data[3] == 'F';
-      if (bc || elf) {
+      if (elf) { *sig = lc_hash_bytes(*sig, (const unsigned char *)name, 16); *sig = lc_hash_bytes(*sig, data, msz); }
+      if ((bc || elf) && outdir && (bc || natives)) {
         char out[4096];
-        snprintf(out, sizeof out, "%s/%05d.%s", (const char *)outdir, idx++, bc ? "bc" : "o");
+        snprintf(out, sizeof out, "%s/%05d.%s", outdir, idx, bc ? "bc" : "o");
         FILE *o = fopen(out, "wb");
         if (!o) { free(buf); return -1; }
         fwrite(data, 1, msz, o); fclose(o);
-        if (bc) nbc++;
       }
+      if (bc || elf) idx++;
+      if (bc) nbc++;
     }
     off += 60 + msz + (msz & 1);
   }

@@ -360,8 +360,19 @@ fn Driver::build_cargo(d : Driver, manifest : String, fr : Foreign) -> Unit {
 /// Archive input: bitcode members are merged, the native rest is linked.
 fn Driver::add_archive(d : Driver, a : String, fr : Foreign) -> Unit {
   let t0 = @llvm.now_ns()
+  // the native part (e.g. Rust's std, 240 objects) is the same build after
+  // build: cached by content hash in $XDG_CACHE_HOME/limitc/
+  let sig = @llvm.ar_native_sig(a)
+  let cdir = env_or("XDG_CACHE_HOME", env_or("HOME", "/tmp") + "/.cache") +
+    "/limitc"
+  let cached = cdir + "/native-" + sig + ".a"
   let dir = tmp_dir()
-  let n = @llvm.ar_split(a, dir)
+  let hit = sig != "" && @fs.path_exists(cached)
+  let n = if hit {
+    @llvm.ar_split_bitcode(a, dir)
+  } else {
+    @llvm.ar_split(a, dir)
+  }
   if n <= 0 {
     let _ = @llvm.system("rm -rf " + shell_quote(dir))
     fr.natives.push(a)
@@ -370,25 +381,40 @@ fn Driver::add_archive(d : Driver, a : String, fr : Foreign) -> Unit {
   fr.dirs.push(dir)
   let files = (@fs.read_dir(dir) catch { _ => [][:] }).to_array()
   files.sort()
-  let objs = []
+  let mut nobj = 0
   for x in files {
     if x.has_suffix(".bc") {
       fr.bcs.push(dir + "/" + x)
     } else if x.has_suffix(".o") {
-      objs.push(dir + "/" + x)
+      nobj += 1
     }
   }
-  if objs.length() > 0 {
+  if hit {
+    fr.natives.push(cached)
+  } else if nobj > 0 {
     // keep archive semantics for the native part (only what is needed)
-    let na = dir + "/native.a"
     let ar = if d.cross() { gnu_triple(d.arch()) + "-ar" } else { "ar" }
-    let rc = @llvm.system("cd " + shell_quote(dir) + " && " + ar + " rcs native.a [0-9]*.o")
+    let rc = @llvm.system(
+      "cd " + shell_quote(dir) + " && " + ar + " rcs native.a [0-9]*.o",
+    )
     if rc != 0 {
       @cfront.die("ar failed for the native part of \{a}")
     }
+    let na = dir + "/native.a"
+    // publish atomically; a failure only costs the cache
+    let tmpc = cached + ".\{@llvm.now_ns()}.tmp"
+    let _ = @llvm.system(
+      "mkdir -p " + shell_quote(cdir) + " && cp " + shell_quote(na) + " " +
+      shell_quote(tmpc) + " && mv -f " + shell_quote(tmpc) + " " +
+      shell_quote(cached) + " 2>/dev/null",
+    )
     fr.natives.push(na)
   }
-  timed(d, "split \{a} (\{n} bitcode members, \{objs.length()} native)", t0)
+  timed(
+    d,
+    "split \{a} (\{n} bitcode members, native part \{if hit { "cached" } else { nobj.to_string() + " objects" }})",
+    t0,
+  )
 }
 
 ///|

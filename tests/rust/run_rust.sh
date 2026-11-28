@@ -49,6 +49,20 @@ S
 chmod +x "$T/rustc20"
 if LIMITC_RUSTC="$T/rustc20" "$L" -O2 "$H/mixmain.c" "$H/mix.rs" "$H/mixpart.cpp" -o "$T/v20" 2>"$T/log" && grep -q "uses LLVM 20, limitc uses LLVM 19" "$T/log" &&
    "$T/v20" 2>/dev/null | cmp -s - "$T/ref.out" && objdump -d "$T/v20" | awk '$2=="<main>:"{p=1;next} p&&/^$/{exit} p' | grep -q "call.*<rs_mix>"; then ok "rustc with LLVM 20: warned, linked separately, same output"; else bad "rustc LLVM mismatch fallback"; fi
+# 7. aarch64 cross (run under qemu-user), when the aarch64 Rust std is installed
+if [ -n "$(ls -d "$(rustc --print target-libdir --target aarch64-unknown-linux-gnu 2>/dev/null)"/libstd-* 2>/dev/null)" ] && command -v aarch64-linux-gnu-gcc >/dev/null; then
+  . "$root/tests/aarch64/env.sh"
+  if "$L" --target=aarch64-linux-gnu -O2 "$H/mixmain.c" "$H/mix.rs" "$H/mixpart.cpp" -o "$T/a64" 2>"$T/log" && file "$T/a64" | grep -q aarch64 && $A64_RUN "$T/a64" 2>/dev/null | cmp -s - "$T/ref.out"; then ok "aarch64: mixed C/Rust/C++ under qemu"; else bad "aarch64 mixed"; fi
+  if "$L" --target=aarch64-linux-gnu -O2 "$H/cratemain.c" "$H/crate/Cargo.toml" -o "$T/a64c" 2>"$T/log" && $A64_RUN "$T/a64c" | cmp -s - "$T/cref.out"; then ok "aarch64: cargo crate + C under qemu"; else bad "aarch64 cargo"; fi
+else
+  echo "rust aarch64: skipped (apt install libstd-rust-dev:arm64 gcc-aarch64-linux-gnu)"
+fi
+cat > "$T/rustcnostd" <<'S'
+#!/bin/sh
+case "$*" in *target-libdir*) echo /nonexistent;; *) exec rustc "$@";; esac
+S
+chmod +x "$T/rustcnostd"
+if LIMITC_RUSTC="$T/rustcnostd" "$L" --target=aarch64-linux-gnu "$H/mixmain.c" "$H/mix.rs" -o "$T/x" 2>"$T/log"; then bad "missing target std accepted"; elif grep -q "Rust standard library for aarch64-unknown-linux-gnu not found" "$T/log"; then ok "missing aarch64 Rust std refused with a message"; else bad "missing std message"; fi
 # 6. -c refused
 if "$L" -c "$H/mix.rs" -o "$T/x.o" 2>"$T/log"; then bad "-c .rs accepted"; elif grep -q "link mode" "$T/log"; then ok "-c on .rs refused with a message"; else bad "-c .rs message"; fi
 echo "rust: pass=$pass fail=$fail"; rm -rf "$T"; [ $fail = 0 ]

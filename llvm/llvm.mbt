@@ -431,6 +431,31 @@ extern "C" fn lc_ar_split(path : Bytes, outdir : Bytes) -> Int32 = "lc_ar_split"
 extern "C" fn lc_file_is_bc(path : Bytes) -> Int32 = "lc_file_is_bc"
 
 ///|
+#borrow(path, outdir)
+extern "C" fn lc_ar_split_bc(path : Bytes, outdir : Bytes) -> Int32 = "lc_ar_split_bc"
+
+///|
+#borrow(path)
+extern "C" fn lc_ar_native_sig(path : Bytes) -> Bytes = "lc_ar_native_sig"
+
+///|
+/// Like ar_split, but writes only the bitcode members.
+pub fn ar_split_bitcode(path : String, outdir : String) -> Int32 {
+  lc_ar_split_bc(cstr(path), cstr(outdir))
+}
+
+///|
+/// Content hash (hex) of an archive's ELF members; "" if not an archive.
+pub fn ar_native_sig(path : String) -> String {
+  let b = lc_ar_native_sig(cstr(path))
+  let sb = StringBuilder::new()
+  for x in b {
+    sb.write_char(x.to_int().unsafe_to_char())
+  }
+  sb.to_string()
+}
+
+///|
 #borrow(m, key, vals)
 extern "C" fn lc_fn_attr_remove_if(m : Module, key : Bytes, vals : Bytes) -> Int32 = "lc_fn_attr_remove_if"
 
