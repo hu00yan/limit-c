@@ -54,8 +54,9 @@ extern "C" fn lc_link(dst : Module, src : Module) -> Int32 = "lc_link"
 extern "C" fn lc_verify(m : Module) -> Int32 = "lc_verify"
 
 ///|
-#borrow(cpu, features)
+#borrow(triple, cpu, features)
 extern "C" fn lc_target_machine(
+  triple : Bytes,
   cpu : Bytes,
   features : Bytes,
   opt : Int32,
@@ -170,6 +171,7 @@ pub fn Module::verify(self : Module) -> Unit raise LLVMError {
 
 ///|
 pub fn TargetMachine::host(
+  triple~ : String = "",
   opt~ : Int32 = 2,
   cpu~ : String = "native",
   features~ : String = "native",
@@ -177,6 +179,7 @@ pub fn TargetMachine::host(
 ) -> TargetMachine raise LLVMError {
   initialize()
   let tm = lc_target_machine(
+    cstr(triple),
     cstr(cpu),
     cstr(features),
     opt,
@@ -342,6 +345,15 @@ pub fn profdata_merge(
 
 ///|
 extern "C" fn lc_llvm_libdir() -> Bytes = "lc_llvm_libdir"
+
+///|
+extern "C" fn lc_default_triple() -> Bytes = "lc_default_triple"
+
+///|
+/// The host's target triple (libLLVM's default), e.g. "aarch64-unknown-linux-gnu".
+pub fn default_triple() -> String {
+  @utf8.decode_lossy(lc_default_triple())
+}
 
 ///|
 /// Directory containing the loaded libLLVM shared library ("" if unknown).

@@ -32,6 +32,8 @@ struct Driver {
   mut cpu : String
   x : Ext
   mut strict_aliasing : Bool
+  mut target : String // "" = host; else e.g. aarch64-linux-gnu
+  mut char_unsigned : Bool? // -funsigned-char / -fsigned-char
 }
 
 ///|
@@ -46,7 +48,9 @@ fn usage() -> Unit {
       #|  --profile FILE       limitc.toml language/optimisation profile
       #|  --passes PIPELINE    override the LLVM pass pipeline
       #|  --no-lto             per-file optimisation when linking
-      #|  -march=CPU           default: native
+      #|  -march=CPU           default: native (AArch64: also armv8.2-a+ext...; -mcpu=CPU)
+      #|  --target=TRIPLE      x86_64-linux-gnu or aarch64-linux-gnu (default: host);
+      #|                       cross-links with TRIPLE-gcc
       #|  --mlgo               MLGO inlining policy (official model, MoonBit TFLite)
       #|  --superopt           z3-verified integer superoptimizer (MoonBit + z3 FFI)
       #|  --stoke              STOKE-style search over each function's XMM code (report only)
@@ -122,6 +126,8 @@ fn parse_args(args : Array[String]) -> Driver {
     cpu: "native",
     x: Ext::new(),
     strict_aliasing: true,
+    target: "",
+    char_unsigned: None,
   }
   let mut i = 1
   let n = args.length()
@@ -231,6 +237,18 @@ fn parse_args(args : Array[String]) -> Driver {
         }
       }
       "-pthread" | "-lpthread" | "-rdynamic" | "-static" => d.link_args.push(a)
+      "-target" | "--target" => {
+        d.target = take(i)
+        i += 1
+      }
+      "-funsigned-char" | "-fno-signed-char" => {
+        d.char_unsigned = Some(true)
+        d.cxx_args.push(a)
+      }
+      "-fsigned-char" | "-fno-unsigned-char" => {
+        d.char_unsigned = Some(false)
+        d.cxx_args.push(a)
+      }
       _ =>
         if a.has_prefix("-I") {
           d.includes.push(a.view(start_offset=2).to_string())
@@ -244,6 +262,10 @@ fn parse_args(args : Array[String]) -> Driver {
           d.link_args.push(a)
         } else if a.has_prefix("-march=") {
           d.cpu = a.view(start_offset=7).to_string()
+        } else if a.has_prefix("-mcpu=") {
+          d.cpu = a.view(start_offset=6).to_string()
+        } else if a.has_prefix("--target=") {
+          d.target = a.view(start_offset=9).to_string()
         } else if a.has_prefix("--profile=") {
           d.profile_path = a.view(start_offset=10).to_string()
         } else if a.has_prefix("-std=") && is_cxx_std(a) {
@@ -266,17 +288,6 @@ fn parse_args(args : Array[String]) -> Driver {
 ///|
 fn is_cxx_std(a : String) -> Bool {
   a.contains("++")
-}
-
-///|
-fn sys_includes() -> Array[String] {
-  let root = data_root()
-  [
-    root + "/include",
-    "/usr/local/include",
-    "/usr/include/x86_64-linux-gnu",
-    "/usr/include",
-  ]
 }
 
 ///|
@@ -324,7 +335,7 @@ fn Driver::frontend_opts(
   prof : @profile.Profile,
 ) -> @cfront.FrontendOptions {
   let incs = d.includes.copy()
-  for s in sys_includes() {
+  for s in d.sys_includes() {
     incs.push(s)
   }
   let g = @cfront.GenOptions::default()
@@ -384,6 +395,9 @@ fn Driver::module_for(
     ]
     if d.pic {
       parts.push("-fPIC")
+    }
+    if d.cross() {
+      parts.push("--target=" + gnu_triple(d.arch()))
     }
     for x in d.cxx_args {
       parts.push(x)
@@ -631,6 +645,7 @@ fn Driver::emit(
 
 ///|
 fn run(d : Driver) -> Unit raise @llvm.LLVMError {
+  @cfront.set_target(d.arch(), char_unsigned?=d.char_unsigned)
   let prof = match d.profile_path {
     "" => @profile.Profile::default()
     p => @profile.Profile::load(p)
@@ -686,12 +701,15 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
     return
   }
   d.apply_super()
+  d.check_target_features()
   d.x.prepare_profiles(d)
   @llvm.set_cl_options(d.x.cl_options())
+  let (cpu, features) = d.tm_cpu_features()
   let tm = @llvm.TargetMachine::host(
+    triple=d.tm_triple(),
     opt=d.opt.min(3),
-    cpu=d.cpu,
-    features=if d.cpu == "native" { "native" } else { "" },
+    cpu~,
+    features~,
     pic=d.pic,
   )
   if d.x.bb_addr_map || d.x.bb_sections != "" {
@@ -767,7 +785,7 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
     }
   }
   let out = if d.output == "" { "a.out" } else { d.output }
-  let linker = if any_cxx { "c++" } else { "cc" }
+  let linker = d.link_driver(any_cxx)
   let parts = [linker, "-o", shell_quote(out)]
   if !d.pic {
     parts.push("-no-pie")

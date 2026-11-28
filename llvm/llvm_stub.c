@@ -33,6 +33,21 @@ MOONBIT_FFI_EXPORT void lc_init(void) {
   LLVMInitializeX86TargetMC();
   LLVMInitializeX86AsmPrinter();
   LLVMInitializeX86AsmParser();
+  LLVMInitializeAArch64TargetInfo();
+  LLVMInitializeAArch64Target();
+  LLVMInitializeAArch64TargetMC();
+  LLVMInitializeAArch64AsmPrinter();
+  LLVMInitializeAArch64AsmParser();
+}
+
+// Default target triple of the loaded libLLVM (the host's).
+MOONBIT_FFI_EXPORT moonbit_bytes_t lc_default_triple(void) {
+  char *t = LLVMGetDefaultTargetTriple();
+  size_t n = strlen(t);
+  moonbit_bytes_t b = moonbit_make_bytes(n, 0);
+  memcpy(b, t, n);
+  LLVMDisposeMessage(t);
+  return b;
 }
 
 MOONBIT_FFI_EXPORT void *lc_context_create(void) { return LLVMContextCreate(); }
@@ -66,8 +81,9 @@ MOONBIT_FFI_EXPORT int lc_verify(void *m) {
   return bad;
 }
 
-MOONBIT_FFI_EXPORT void *lc_target_machine(moonbit_bytes_t cpu, moonbit_bytes_t features, int opt, int pic) {
-  char *triple = LLVMGetDefaultTargetTriple();
+// triple "" = the host's; cpu/features "native" = the host CPU's.
+MOONBIT_FFI_EXPORT void *lc_target_machine(moonbit_bytes_t triple_in, moonbit_bytes_t cpu, moonbit_bytes_t features, int opt, int pic) {
+  char *triple = ((const char *)triple_in)[0] ? LLVMCreateMessage((const char *)triple_in) : LLVMGetDefaultTargetTriple();
   LLVMTargetRef t; char *msg = NULL;
   if (LLVMGetTargetFromTriple(triple, &t, &msg)) { set_err(msg); return NULL; }
   LLVMCodeGenOptLevel ol = opt <= 0 ? LLVMCodeGenLevelNone : opt == 1 ? LLVMCodeGenLevelLess : opt == 2 ? LLVMCodeGenLevelDefault : LLVMCodeGenLevelAggressive;

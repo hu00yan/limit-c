@@ -198,17 +198,19 @@ fn rt_dir() -> String {
     None => ()
   }
   let lib = @llvm.llvm_libdir()
+  let a = arch_name(@cfront.current_arch())
   let cands = [
     limitc_root() + "/rt",
     lib + "/clang/19/lib/linux",
-    lib + "/clang/19/lib/x86_64-unknown-linux-gnu",
+    lib + "/clang/19/lib/\{a}-unknown-linux-gnu",
+    "/usr/lib/llvm-19/lib/clang/19/lib/\{a}-unknown-linux-gnu",
     "/usr/lib/llvm-19/lib/clang/19/lib/linux",
-    "/usr/lib/llvm-19/lib/clang/19/lib/x86_64-pc-linux-gnu",
+    "/usr/lib/llvm-19/lib/clang/19/lib/\{a}-pc-linux-gnu",
     "/usr/lib/clang/19/lib/linux",
-    "/usr/lib/clang/19/lib/x86_64-redhat-linux-gnu",
-    "/usr/lib64/clang/19/lib/x86_64-redhat-linux-gnu",
-    "/usr/lib/clang/19/lib/x86_64-unknown-linux-gnu",
-    "/home/linuxbrew/.linuxbrew/opt/llvm@19/lib/clang/19/lib/x86_64-unknown-linux-gnu",
+    "/usr/lib/clang/19/lib/\{a}-redhat-linux-gnu",
+    "/usr/lib64/clang/19/lib/\{a}-redhat-linux-gnu",
+    "/usr/lib/clang/19/lib/\{a}-unknown-linux-gnu",
+    "/home/linuxbrew/.linuxbrew/opt/llvm@19/lib/clang/19/lib/\{a}-unknown-linux-gnu",
   ]
   for c in cands {
     if rt_file(c, "builtins") != "" {
@@ -222,7 +224,8 @@ fn rt_dir() -> String {
 /// compiler-rt archive path: old layout `lib/linux/libclang_rt.X-x86_64.a`
 /// or per-target layout `lib/<triple>/libclang_rt.X.a`.
 fn rt_file(dir : String, name : String) -> String {
-  let a = dir + "/libclang_rt.\{name}-x86_64.a"
+  let arch = arch_name(@cfront.current_arch())
+  let a = dir + "/libclang_rt.\{name}-\{arch}.a"
   if @fs.path_exists(a) {
     return a
   }
@@ -507,7 +510,7 @@ fn Ext::profile_name_ir(x : Ext) -> String {
   }
   let p = x.prof_gen_dir + "/default_%m.profraw"
   let n = @utf8.encode(p).length() + 1
-  "target datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\ntarget triple = \"x86_64-pc-linux-gnu\"\n@__llvm_profile_filename = weak hidden constant [\{n} x i8] c\"\{p}\\00\"\n"
+  "target datalayout = \"\{@cfront.target_datalayout()}\"\ntarget triple = \"\{@cfront.target_triple()}\"\n@__llvm_profile_filename = weak hidden constant [\{n} x i8] c\"\{p}\\00\"\n"
 }
 
 ///|
