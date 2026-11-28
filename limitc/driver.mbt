@@ -61,9 +61,10 @@ fn usage() -> Unit {
       #|                       semantics: O3+LTO, MLGO, Polly, superopt, closed-world
       #|                       when safe, PGO/BOLT when a profile exists
       #|  -v                   timings
-      #|  inputs: .c .cpp/.cc .rs (crate root) Cargo.toml .zig .f90/.f .d .ll .bc .o .a
-      #|  Rust, Zig, Fortran (flang), D (LDC) and archives with LLVM bitcode join the
-      #|  one LTO module; -Xrustc/-Xzig/-Xflang/-Xldc ARG pass ARG to that compiler
+      #|  inputs: .c .cpp/.cc .rs (crate root) Cargo.toml .zig .f90/.f .d .swift .ll .bc .o .a
+      #|  Rust, Zig, Fortran (flang), D (LDC), Swift and archives with LLVM bitcode
+      #|  join the one LTO module; -Xrustc/-Xzig/-Xflang/-Xldc/-Xswiftc ARG pass ARG
+      #|  to that compiler
     ),
   )
 }
@@ -183,7 +184,7 @@ fn parse_args(args : Array[String]) -> Driver {
         d.output = take(i)
         i += 1
       }
-      "-Xrustc" | "-Xzig" | "-Xflang" | "-Xldc" => {
+      "-Xrustc" | "-Xzig" | "-Xflang" | "-Xldc" | "-Xswiftc" => {
         let k = a.view(start_offset=2).to_string()
         match d.lang_args.get(k) {
           Some(v) => v.push(take(i))
@@ -739,7 +740,7 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
     for f in d.inputs {
       if is_foreign(f) {
         @cfront.die(
-          "\{f}: Rust/Zig/Fortran/D inputs are compiled in link mode (limitc main.c lib.rs -o app)",
+          "\{f}: Rust/Zig/Fortran/D/Swift inputs are compiled in link mode (limitc main.c lib.rs -o app)",
         )
       }
       let m = d.optimize(ctx, d.module_for(ctx, f, prof), tm, false)
@@ -768,8 +769,11 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
   let mut any_cxx = false
   let src = []
   let fr = Foreign::new()
+  let swift = []
   for f in d.inputs {
-    if is_rust(f) {
+    if f.has_suffix(".swift") {
+      swift.push(f) // one Swift module, built after the loop
+    } else if is_rust(f) {
       d.build_rust(f, fr)
     } else if is_cargo(f) {
       d.build_cargo(f, fr)
@@ -788,6 +792,9 @@ fn run(d : Driver) -> Unit raise @llvm.LLVMError {
       }
       src.push(f)
     }
+  }
+  if swift.length() > 0 {
+    d.build_swift(swift, fr)
   }
   let tmp_objs = []
   if src.length() > 0 || fr.bcs.length() > 0 {

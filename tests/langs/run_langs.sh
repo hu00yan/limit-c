@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Zig, Fortran (flang) and D (LDC) merged with C into one LTO module.
+# Zig, Fortran (flang), D (LDC) and Swift merged with C into one LTO module.
 # For each language present on the machine:
 #  - output identical to a build with the language's own compiler + gcc, at
 #    -O0/-O2/-O3/-Osuper/--no-lto;
@@ -65,4 +65,15 @@ if command -v ldc2 >/dev/null && ldc2 --version | grep -q "LLVM 19"; then
   mismatch d LIMITC_LDC ldc20 dmain.c dlib.d
   if "$L" --target=aarch64-linux-gnu "$H/dmain.c" "$H/dlib.d" -o "$T/x" 2>"$T/log"; then bad "d aarch64 without runtime accepted"; elif grep -q "LIMITC_LDC_RT" "$T/log"; then ok "d: aarch64 without druntime refused with a message"; else bad "d aarch64 message"; fi
 else skipped="$skipped d(needs ldc2 with LLVM 19)"; fi
-echo "langs (zig/fortran/d): pass=$pass fail=$fail${skipped:+ skipped:$skipped}"; rm -rf "$T"; [ $fail = 0 ]
+# --- Swift (swift.org Linux toolchain 6.1/6.2, LLVM 19 based; PATH or $HOME/tools)
+SW=$(command -v swiftc || ls -d "$HOME"/tools/swift-6.2*/usr/bin/swiftc 2>/dev/null | tail -1)
+if [ -n "$SW" ] && "$SW" --version | grep -qE "Swift version 6\.[12]"; then
+  export PATH="$(dirname "$SW"):$PATH"
+  SX="-Xswiftc -import-objc-header -Xswiftc $H/sbridge.h"
+  gcc -O2 -c "$H/smain.c" -o "$T/smain.o" && swiftc -O -parse-as-library -module-name slib -import-objc-header "$H/sbridge.h" "$H/slib.swift" "$T/smain.o" -o "$T/sref" 2>"$T/log"
+  check_lang swift smain.c slib.swift sw_mix sw_calls_c "$T/sref" $SX
+  printf '#!/bin/sh\nif [ "$1" = --version ]; then echo "Swift version 6.0.3 (swift-6.0.3-RELEASE)"; else exec %s "$@"; fi\n' "$SW" > "$T/swiftc60"; chmod +x "$T/swiftc60"
+  if LIMITC_SWIFTC="$T/swiftc60" "$L" -O2 "$H/smain.c" "$H/slib.swift" $SX -o "$T/swift.mm" 2>"$T/log" && grep -q "is not built on LLVM 19" "$T/log" && "$T/swift.mm" 2>&1 | cmp -s - "$T/swift.ref"; then ok "swift: Swift 6.0 (LLVM 17) -> warning, separate compilation, same output"; else bad "swift: version fallback"; fi
+  if "$L" --target=aarch64-linux-gnu "$H/smain.c" "$H/slib.swift" -o "$T/x" 2>"$T/log"; then bad "swift aarch64 accepted"; elif grep -q "needs a Swift SDK" "$T/log"; then ok "swift: aarch64 cross refused with a message"; else bad "swift aarch64 message"; fi
+else skipped="$skipped swift(needs swiftc 6.1/6.2)"; fi
+echo "langs (zig/fortran/d/swift): pass=$pass fail=$fail${skipped:+ skipped:$skipped}"; rm -rf "$T"; [ $fail = 0 ]

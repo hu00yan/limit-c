@@ -451,3 +451,37 @@ MOONBIT_FFI_EXPORT int lc_wrap_fp128_intrinsics(LLVMModuleRef m) {
   }
   return n;
 }
+/* Swift's autolink entries (".swift1_autolink_entries" globals: NUL-separated
+   linker flags such as -lswiftCore), concatenated, NUL-separated. */
+MOONBIT_FFI_EXPORT moonbit_bytes_t lc_section_strings(LLVMModuleRef m, moonbit_bytes_t sec) {
+  char buf[8192]; size_t len = 0;
+  for (LLVMValueRef g = LLVMGetFirstGlobal(m); g; g = LLVMGetNextGlobal(g)) {
+    const char *s = LLVMGetSection(g);
+    if (!s || strcmp(s, (const char *)sec)) continue;
+    LLVMValueRef init = LLVMGetInitializer(g);
+    if (!init || !LLVMIsAConstantDataSequential(init)) continue;
+    size_t n; const char *d = LLVMGetAsString(init, &n);
+    if (len + n + 1 >= sizeof buf) break;
+    memcpy(buf + len, d, n); len += n; buf[len++] = 0;
+  }
+  moonbit_bytes_t b = moonbit_make_bytes(len, 0);
+  memcpy(b, buf, len);
+  return b;
+}
+/* swiftc marks the call in each @_cdecl thunk `noinline` at the call site
+   (and the mark survives onto calls into C after Swift's own inlining), which
+   stops LTO from inlining C into Swift and Swift into C. Inlining never changes
+   meaning: drop call-site noinline where the callee itself is not noinline. */
+MOONBIT_FFI_EXPORT int lc_drop_callsite_noinline(LLVMModuleRef m) {
+  unsigned k = LLVMGetEnumAttributeKindForName("noinline", 8); int n = 0;
+  for (LLVMValueRef f = LLVMGetFirstFunction(m); f; f = LLVMGetNextFunction(f))
+    for (LLVMBasicBlockRef b = LLVMGetFirstBasicBlock(f); b; b = LLVMGetNextBasicBlock(b))
+      for (LLVMValueRef i = LLVMGetFirstInstruction(b); i; i = LLVMGetNextInstruction(i)) {
+        if (!LLVMIsACallInst(i)) continue;
+        if (!LLVMGetCallSiteEnumAttribute(i, LLVMAttributeFunctionIndex, k)) continue;
+        LLVMValueRef callee = LLVMGetCalledValue(i);
+        if (LLVMIsAFunction(callee) && LLVMGetEnumAttributeAtIndex(callee, LLVMAttributeFunctionIndex, k)) continue;
+        LLVMRemoveCallSiteEnumAttribute(i, LLVMAttributeFunctionIndex, k); n++;
+      }
+  return n;
+}

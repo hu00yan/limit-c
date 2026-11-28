@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Languages that compile to C: their generated C built by limitc must print
 # what the language's own build prints. Nim and V are looked up in PATH, then
-# in $HOME/tools (sh scripts/fetch-transpilers.sh); Cython and Vala come from apt
+# in $HOME/tools (sh scripts/fetch-lang-toolchains.sh); Cython and Vala come from apt
 # (cython3 python3-dev, valac libglib2.0-dev). Missing toolchains are skipped.
 root="$(cd "$(dirname "$0")/../.." && pwd)"; H="$root/tests/transpiled"
 L="$(sh "$root/scripts/limitc-path.sh")"

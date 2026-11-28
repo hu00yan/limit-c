@@ -71,6 +71,8 @@ fn lang_of_ext(f : String) -> String {
     "fortran"
   } else if f.has_suffix(".d") {
     "d"
+  } else if f.has_suffix(".swift") {
+    "swift"
   } else {
     ""
   }
@@ -465,6 +467,12 @@ fn Driver::unify(d : Driver, m : @llvm.Module, fr : Foreign) -> Unit {
   // that use the TargetMachine's features: drop them when the target has them
   let _ = m.strip_features_subset(d.feature_superset())
   let _ = m.wrap_fp128_intrinsics()
+  if fr.langs.contains("swift") {
+    let _ = m.drop_callsite_noinline()
+    for fl in m.section_strings(".swift1_autolink_entries") {
+      fr.add_flags(fl)
+    }
+  }
   if fr.langs.contains("rust") {
     let n2 = m.internalize_rust(fr.native_undefs())
     if d.verbose {

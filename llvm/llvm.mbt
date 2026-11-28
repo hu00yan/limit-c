@@ -508,6 +508,40 @@ pub fn Module::wrap_fp128_intrinsics(self : Module) -> Int32 {
 }
 
 ///|
+#borrow(m, sec)
+extern "C" fn lc_section_strings(m : Module, sec : Bytes) -> Bytes = "lc_section_strings"
+
+///|
+/// NUL-separated strings in the initializers of globals placed in section
+/// `sec` (Swift's ".swift1_autolink_entries" linker flags).
+pub fn Module::section_strings(self : Module, sec : String) -> Array[String] {
+  let b = lc_section_strings(self, cstr(sec))
+  let out = []
+  let sb = StringBuilder::new()
+  for x in b {
+    if x == b'\x00' {
+      if sb.to_string() != "" {
+        out.push(sb.to_string())
+      }
+      sb.reset()
+    } else {
+      sb.write_char(x.to_int().unsafe_to_char())
+    }
+  }
+  out
+}
+
+///|
+#borrow(m)
+extern "C" fn lc_drop_callsite_noinline(m : Module) -> Int32 = "lc_drop_callsite_noinline"
+
+///|
+/// Remove call-site `noinline` where the callee is not itself noinline.
+pub fn Module::drop_callsite_noinline(self : Module) -> Int32 {
+  lc_drop_callsite_noinline(self)
+}
+
+///|
 extern "C" fn lc_host_features() -> Bytes = "lc_host_features"
 
 ///|
