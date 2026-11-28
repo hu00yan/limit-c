@@ -95,7 +95,7 @@ fn IRGen::stmt(self : IRGen, n : Node) -> Unit {
           long_ranges.push((b, e, cs.label))
         } else {
           let mut x = b
-          for _ in 0UL..=span {
+          for _ in 0UL..<=span {
             entries.push("\{ty} \{trunc_signed(x, bits)}, label %\{cs.label}")
             x += 1L
           }
@@ -116,9 +116,7 @@ fn IRGen::stmt(self : IRGen, n : Node) -> Unit {
           let d = self.fresh()
           self.emit("\{d} = sub \{ty} \{v}, \{b}")
           let c = self.fresh()
-          self.emit(
-            "\{c} = icmp ule \{ty} \{d}, \{trunc_signed(e - b, bits)}",
-          )
+          self.emit("\{c} = icmp ule \{ty} \{d}, \{trunc_signed(e - b, bits)}")
           let nxt = if i + 1 == long_ranges.length() {
             dflt
           } else {
@@ -189,6 +187,11 @@ fn IRGen::gen_return(self : IRGen, e : Node?) -> Unit {
           self.memcpy(self.sret, v, rt.size, rt.align)
           self.emit_term("ret void")
         }
+        AAgg(lt, irsz, _) => {
+          let r = self.load_agg(v, rt, lt, irsz)
+          self.emit_term("ret \{lt} \{r}")
+        }
+        AIndirect => self.emit_term("ret void")
         ACoerce(parts) => {
           let vals = self.load_parts(v, parts, rt.size, rt.align.min(8))
           if parts.length() == 1 {
@@ -324,6 +327,32 @@ fn IRGen::function(self : IRGen, f : Obj) -> Unit {
         ps.push("ptr byval([\{t.size} x i8]) align \{t.align.max(8)} %a\{i}")
         self.local_names[p.llname] = "%a\{i}"
       }
+      AIndirect => {
+        ps.push("ptr %a\{i}")
+        self.local_names[p.llname] = "%a\{i}"
+      }
+      AAgg(lt, irsz, attr) => {
+        ps.push("\{lt}\{attr} %a\{i}")
+        if irsz <= t.size {
+          prologue.write_string(
+            "  store \{lt} %a\{i}, ptr \{slot}, align \{t.align.max(1)}\n",
+          )
+        } else {
+          // the IR value is wider than the object: spill, then copy its bytes
+          self.allocas.write_string(
+            "  %a\{i}.c = alloca [\{irsz} x i8], align 16\n",
+          )
+          prologue.write_string(
+            "  store \{lt} %a\{i}, ptr %a\{i}.c, align 16\n",
+          )
+          self.intrinsic(
+            "llvm.memcpy.p0.p0.i64", "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
+          )
+          prologue.write_string(
+            "  call void @llvm.memcpy.p0.p0.i64(ptr \{slot}, ptr %a\{i}.c, i64 \{t.size}, i1 false)\n",
+          )
+        }
+      }
       AIgnore => ps.push("\{t.llty()} %a\{i}")
     }
   }
@@ -448,10 +477,8 @@ pub fn gen_module(
     g.gsoa = gsoa_candidates(objs)
   }
   g.out.write_string("; ModuleID = '\{opts.module_name}'\n")
-  g.out.write_string(
-    "target datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\n",
-  )
-  g.out.write_string("target triple = \"x86_64-pc-linux-gnu\"\n\n")
+  g.out.write_string("target datalayout = \"\{target_datalayout()}\"\n")
+  g.out.write_string("target triple = \"\{target_triple()}\"\n\n")
   for a in toplevel_asm {
     g.out.write_string("module asm \"\{llvm_string_escape(a)}\"\n")
   }

@@ -350,7 +350,7 @@ fn Parser::function_def(self : Parser, basety : CType, attr : VarAttr) -> Unit {
   for k in 0..<name.length() {
     fname_tok.str_data.push(name.at(k).to_int())
   }
-  fname_tok.lit_ty = Some(array_of(ty_char(), name.length() + 1))
+  fname_tok.lit_ty = Some(array_of(ty_plain_char(), name.length() + 1))
   let fn_name = self.new_string_literal(fname_tok)
   self.push_scope("__func__").obj = Some(fn_name)
   self.push_scope("__FUNCTION__").obj = Some(fn_name)
@@ -428,9 +428,16 @@ fn Parser::global_variable(
 
 ///|
 pub fn Parser::parse(self : Parser) -> Array[Obj] {
-  let va_elem = new_type(TStruct, 24, 8)
-  va_elem.tag = "__va_list_tag"
-  self.push_scope("__builtin_va_list").type_def = Some(array_of(va_elem, 1))
+  if is_a64() {
+    // AAPCS64: struct { void *__stack, *__gr_top, *__vr_top; int __gr_offs, __vr_offs; }
+    let va = new_type(TStruct, 32, 8)
+    va.tag = "__va_list"
+    self.push_scope("__builtin_va_list").type_def = Some(va)
+  } else {
+    let va_elem = new_type(TStruct, 24, 8)
+    va_elem.tag = "__va_list_tag"
+    self.push_scope("__builtin_va_list").type_def = Some(array_of(va_elem, 1))
+  }
   while self.tok().kind != KEOF {
     if self.eq("__lc_pragma_pack") {
       self.pack = self.next().ival.to_int()

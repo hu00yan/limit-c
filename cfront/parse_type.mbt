@@ -155,7 +155,13 @@ fn Parser::declspec(self : Parser, attr : VarAttr?) -> CType {
     } else if c == bool_ {
       ty = ty_bool()
     } else if c == char_ {
-      ty = if u { ty_uchar() } else { ty_char() }
+      ty = if u {
+        ty_uchar()
+      } else if (counter & signed_) != 0 {
+        ty_char()
+      } else {
+        ty_plain_char()
+      }
     } else if c == short_ || c == short_ + int_ {
       ty = if u { ty_ushort() } else { ty_short() }
     } else if c == int_ || c == 0 {
@@ -626,6 +632,11 @@ fn layout_struct(ty : CType) -> Unit {
   for m in ty.members {
     if m.is_bitfield && m.bit_width == 0 {
       bits = align_to(bits, m.ty.size * 8)
+      // AAPCS64 (GCC, clang): a zero-width bit-field also raises the
+      // struct's alignment to its declared type's; x86-64 SysV ignores it
+      if is_a64() {
+        maxalign = maxalign.max(m.align)
+      }
       continue
     }
     if m.is_bitfield {

@@ -374,8 +374,8 @@ fn read_quoted(
     let elem = match prefix {
       "u" => ty_ushort()
       "U" => ty_uint()
-      "L" => ty_int()
-      _ => ty_char()
+      "L" => ty_wchar()
+      _ => ty_plain_char()
     }
     if prefix == "u" {
       // encode as UTF-16
@@ -407,7 +407,7 @@ fn read_quoted(
           }
         } else {
           acc = (v & 0xFF).to_byte().to_int()
-          if acc >= 128 {
+          if acc >= 128 && !plain_char_unsigned() {
             acc = acc - 256
           }
         }
@@ -428,7 +428,7 @@ fn read_quoted(
       }
       _ => {
         tok.ival = v.to_int64()
-        tok.lit_ty = Some(ty_int())
+        tok.lit_ty = Some(ty_wchar())
       }
     }
   }

@@ -1,4 +1,4 @@
-// C type representation (chibicc-style, x86-64 SysV LP64).
+// C type representation (chibicc-style, LP64: x86-64 SysV and AArch64).
 
 ///|
 #derive(Eq, Debug)
@@ -359,7 +359,7 @@ pub fn CType::llty(self : CType) -> String {
     TInt128 => "i128"
     TFloat => "float"
     TDouble => "double"
-    TLDouble => "x86_fp80"
+    TLDouble => if is_a64() { "fp128" } else { "x86_fp80" }
     TPtr | TFunc | TVLA => "ptr"
     TArray => "[\{self.array_len.max(0)} x \{self.elem().llmem()}]"
     TStruct | TUnion => "[\{self.size.max(0)} x i8]"

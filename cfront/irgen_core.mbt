@@ -298,10 +298,14 @@ fn float_const(ty : CType, v : Double) -> String {
       let f = Float::from_double(v).to_double()
       "0x" + hex64(f.reinterpret_as_int64())
     }
-    TLDouble => {
-      let (lo, hi) = double_to_x87(v)
-      "0xK" + hex16(hi) + hex64(lo)
-    }
+    TLDouble =>
+      if is_a64() {
+        let (lo, hi) = double_to_quad(v)
+        "0xL" + hex64(lo) + hex64(hi)
+      } else {
+        let (lo, hi) = double_to_x87(v)
+        "0xK" + hex16(hi) + hex64(lo)
+      }
     _ => "0x" + hex64(v.reinterpret_as_int64())
   }
 }
@@ -369,6 +373,8 @@ enum ArgClass {
   ADirect // scalar passed directly
   ACoerce(Array[String]) // struct split into eightbytes (llvm types)
   AMemory // byval / sret
+  AAgg(String, Int32, String) // AAPCS64: one IR value (type, bytes it stores, attributes)
+  AIndirect // AAPCS64: pointer to a caller-made copy
 }
 
 ///|
@@ -482,6 +488,11 @@ fn is_sse_part(t : String) -> Bool {
 
 ///|
 fn ext_attr(ty : CType) -> String {
+  // AAPCS64 leaves the upper bits of small integers unspecified (callee
+  // extends), and clang/GCC emit no extension attribute there
+  if is_a64() {
+    return ""
+  }
   match ty.kind {
     TBool => " zeroext"
     TChar | TShort => if ty.is_unsigned { " zeroext" } else { " signext" }
@@ -500,6 +511,9 @@ struct Lowered {
 
 ///|
 fn lower_sig(fty : CType, arg_types : Array[CType]) -> Lowered {
+  if is_a64() {
+    return a64_lower_sig(fty, arg_types)
+  }
   let rt = fty.ret()
   let rc = classify(rt)
   let mut gpr = 6
@@ -519,6 +533,7 @@ fn lower_sig(fty : CType, arg_types : Array[CType]) -> Lowered {
       gpr -= 1
       "void"
     }
+    AAgg(_, _, _) | AIndirect => "void"
   }
   let params = []
   for t in arg_types {
@@ -580,6 +595,8 @@ fn IRGen::fn_decl_sig(self : IRGen, o : Obj) -> String {
           ps.push(x)
         }
       AMemory => ps.push("ptr byval([\{t.size} x i8]) align \{t.align.max(8)}")
+      AAgg(lt, _, attr) => ps.push(lt + attr)
+      AIndirect => ps.push("ptr")
       AIgnore => ()
     }
   }

@@ -676,7 +676,7 @@ fn Parser::write_gvar_data(
         return
       }
       if ty.kind == TLDouble {
-        let (lo, hi) = double_to_x87(self.eval_double(e))
+        let (lo, hi) = ldouble_words(self.eval_double(e))
         write_buf(buf, offset, lo, 8)
         write_buf(buf, offset + 8, hi, 8)
         return
@@ -744,6 +744,43 @@ pub fn double_to_x87(f : Double) -> (Int64, Int64) {
 }
 
 ///|
+/// IEEE binary128 (AArch64 long double) of a double: (low, high) 64-bit words.
+pub fn double_to_quad(f : Double) -> (Int64, Int64) {
+  let bits = f.reinterpret_as_int64()
+  let sign = (bits >> 63) & 1L
+  let exp = ((bits >> 52) & 0x7FFL).to_int()
+  let mant = bits & 0xFFFFFFFFFFFFFL
+  let (e, m) = if exp == 0 && mant == 0L {
+    (0, 0L)
+  } else if exp == 0x7FF {
+    (0x7FFF, mant)
+  } else if exp == 0 {
+    // double subnormal: normal in binary128
+    let mut m = mant
+    let mut e = -1022
+    while (m & (1L << 52)) == 0L {
+      m = m << 1
+      e -= 1
+    }
+    (e + 16383, m & 0xFFFFFFFFFFFFFL)
+  } else {
+    (exp - 1023 + 16383, mant)
+  }
+  // 52-bit fraction -> top of the 112-bit fraction
+  ((m & 0xFL) << 60, (sign << 63) | (e.to_int64() << 48) | (m >> 4))
+}
+
+///|
+/// Memory image of a long double constant for the target: (low, high).
+fn ldouble_words(f : Double) -> (Int64, Int64) {
+  if is_a64() {
+    double_to_quad(f)
+  } else {
+    double_to_x87(f)
+  }
+}
+
+///|
 fn Parser::gvar_initializer(self : Parser, v : Obj) -> Unit {
   let (init, ty) = self.initializer(v.ty)
   v.ty = ty
@@ -773,10 +810,7 @@ fn Parser::skip_scalar_initializer(self : Parser) -> Unit {
           }
           depth -= 1
         }
-        "," =>
-          if depth == 0 {
-            return
-          }
+        "," => if depth == 0 { return }
         _ => ()
       }
     }

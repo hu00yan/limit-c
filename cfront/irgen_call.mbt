@@ -45,6 +45,29 @@ fn IRGen::store_parts(
 }
 
 ///|
+/// Load an aggregate at `addr` as the IR value `lt` that stores `irsz` bytes
+/// (AAPCS64 coercion); goes through a temporary when `lt` is wider than the
+/// object, so no load reads past it.
+fn IRGen::load_agg(
+  self : IRGen,
+  addr : String,
+  t : CType,
+  lt : String,
+  irsz : Int32,
+) -> String {
+  let src = if irsz > t.size {
+    let tmp = self.alloca_tmp(t)
+    self.memcpy(tmp, addr, t.size, t.align)
+    tmp
+  } else {
+    addr
+  }
+  let v = self.fresh()
+  self.emit("\{v} = load \{lt}, ptr \{src}, align \{t.align.max(1)}")
+  v
+}
+
+///|
 fn coerce_struct_ty(parts : Array[String]) -> String {
   if parts.length() == 1 {
     parts[0]
@@ -83,7 +106,9 @@ fn IRGen::funcall(self : IRGen, n : Node) -> String {
   let args = []
   let types = []
   let mut nfixed = 0
-  let tmp = if lw.sret || lw.ret_class is ACoerce(_) {
+  let tmp = if lw.sret ||
+    lw.ret_class is ACoerce(_) ||
+    lw.ret_class is AAgg(_, _, _) {
     self.alloca_tmp(fty.ret())
   } else {
     ""
@@ -117,6 +142,20 @@ fn IRGen::funcall(self : IRGen, n : Node) -> String {
       AMemory => {
         let addr = self.expr(a)
         args.push("ptr byval([\{t.size} x i8]) align \{t.align.max(8)} \{addr}")
+        types.push("ptr")
+      }
+      AAgg(lt, irsz, attr) => {
+        let addr = self.expr(a)
+        let v = self.load_agg(addr, t, lt, irsz)
+        args.push("\{lt}\{attr} \{v}")
+        types.push(lt)
+      }
+      AIndirect => {
+        // the callee owns (and may modify) the copy
+        let addr = self.expr(a)
+        let cp = self.alloca_tmp(t)
+        self.memcpy(cp, addr, t.size, t.align)
+        args.push("ptr \{cp}")
         types.push("ptr")
       }
       AIgnore => {
@@ -158,6 +197,16 @@ fn IRGen::funcall(self : IRGen, n : Node) -> String {
         self.emit("\{r} = \{call}")
         r
       }
+    AAgg(lt, _, _) => {
+      let r = self.fresh()
+      self.emit("\{r} = \{call}")
+      self.emit("store \{lt} \{r}, ptr \{tmp}, align 1")
+      tmp
+    }
+    AIndirect => {
+      self.emit(call)
+      ""
+    }
     ACoerce(parts) => {
       let r = self.fresh()
       self.emit("\{r} = \{call}")
@@ -400,6 +449,9 @@ fn IRGen::builtin(self : IRGen, n : Node) -> String {
 
 ///|
 fn IRGen::va_arg(self : IRGen, n : Node) -> String {
+  if is_a64() {
+    return self.va_arg_a64(n)
+  }
   let ap = self.expr(n.l())
   let ty = n.t()
   let c = classify(ty)
