@@ -6,6 +6,9 @@
 # 3. the README one-liner (get.sh) in a fresh bubblewrap sandbox: no source
 #    tree, no MoonBit, empty $HOME, only the system's LLVM 19, release files
 #    served over HTTP exactly as GitHub serves them.
+# 3b. Rust/Zig/Fortran/D/Swift inputs and Nim/V/Cython/Vala generated C
+#    (tests/rust, tests/langs, tests/transpiled), and a mixed C+Rust build in
+#    the sandbox.
 # 4. AArch64: cross-compiled tests run under qemu-user (ctest, ABI fuzz vs
 #    aarch64-linux-gnu-gcc, sanitizers, optimisation matrix, Lua + sqlite),
 #    the cross-built aarch64 release tarball, and its get.sh install in the
@@ -30,6 +33,14 @@ for mode in debug release; do
   [ -d bench-src/kphp-kdb ] && bash tests/kphp/run_kphp.sh | tail -1 || echo "kphp: skipped (sh scripts/fetch-bench-sources.sh)"
   bash tests/bench/run_diff.sh
 done
+step "Rust, Zig, Fortran, D, Swift merged with C/C++; Nim/V/Cython/Vala generated C (release compiler)"
+# needs rustc/cargo with LLVM 19, libstd-rust-dev:arm64, zig 0.14, flang-19, ldc,
+# cython3 python3-dev valac libglib2.0-dev, and sh scripts/fetch-lang-toolchains.sh swift
+export LIMITC=$R/_build/native/release/build/limitc/limitc.exe
+bash tests/rust/run_rust.sh | tail -1
+bash tests/langs/run_langs.sh | tail -1
+bash tests/transpiled/run_transpiled.sh | tail -1
+unset LIMITC
 step "aarch64 (cross from x86-64, run under qemu-user)"
 export LIMITC=$R/_build/native/release/build/limitc/limitc.exe
 bash scripts/a64-deps.sh
@@ -59,6 +70,9 @@ bwrap --ro-bind /usr /usr --ro-bind /etc /etc --symlink usr/lib /lib --symlink u
     limitc -Osuper h.c -o h2 && ./h2
     printf '#include <stdlib.h>\nint main(void){int*p=malloc(4);free(p);return p[0];}\n' > a.c
     limitc -fsanitize=address a.c -o a && ! ./a 2>/dev/null && echo 'asan: caught use-after-free'
+    printf '#[no_mangle] pub extern \"C\" fn rs_add(a: i64, b: i64) -> i64 { a + b }\n' > lib.rs
+    printf '#include <stdio.h>\nlong rs_add(long, long);\nint main(void){printf(\"rust says %%ld\\\\n\", rs_add(40, 2));return 0;}\n' > m.c
+    limitc -O2 m.c lib.rs -o mr && ./mr
     test ! -e /workspace && echo 'sandbox: no source tree, no MoonBit'"
 step "fresh-sandbox install via get.sh: aarch64 tarball, run through binfmt qemu-aarch64"
 [ -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ] || { echo "binfmt qemu-aarch64 not registered (apt install qemu-user-binfmt)"; exit 1; }

@@ -1,6 +1,6 @@
 name = "Kaida-Amethyst/mbtcc"
 
-version = "0.1.2"
+version = "0.1.3"
 
 import {
   "Kaida-Amethyst/either@0.1.3",

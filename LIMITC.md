@@ -857,3 +857,35 @@ Other interim items:
   their sha256 is a placeholder.
 - **SoA of parameters** (`limit.toml` `rules.soa`, `abi = "params"`)
   rewrites only `T *p` parameters indexed as `p[i].f`.
+
+## Foreign languages (v0.1.3, 2026-11-28)
+
+Rust (`.rs` crate root or `Cargo.toml`), Zig, Fortran, D and Swift sources
+are compiled by their own LLVM-19 compilers to bitcode. Rust's comes from a
+`-Clinker-plugin-lto` staticlib: bitcode members are merged, native
+members (std) are re-archived and cached by content hash. That bitcode is
+linked into limitc's LTO module before optimisation. Then, in
+`limitc/foreign.mbt` `unify`:
+
+- generic `target-cpu`/`tune-cpu` and baseline-only `target-features` are
+  removed, so inlining across languages is allowed;
+- Rust-mangled symbols that native objects do not reference are
+  internalized;
+- fp128 math intrinsics go through noinline wrappers (LLVM 19 inliner crash);
+- Swift's call-site `noinline` is dropped, and its autolink entries become
+  link flags.
+
+A compiler on another LLVM major produces a native object instead, with a
+warning. `-Osuper` does not use closed-world when foreign inputs are
+present.
+
+Tests (all in `scripts/release-check.sh`):
+
+| suite | checks |
+|---|---|
+| `tests/rust/run_rust.sh` | 19: C/Rust/C++ at -O0/-O2/-O3/-Osuper/--no-lto/-g vs rustc+gcc; inlining both ways; Cargo crate with 3 dependencies; PGO; BOLT; ASan in Rust; closed-world; LLVM-20 rustc fallback; aarch64 mixed and Cargo under qemu; missing aarch64 std; `-c` refused |
+| `tests/langs/run_langs.sh` | 42: Zig, Fortran, D and Swift at five optimisation levels vs the language's compiler + gcc; inlining both ways; reference build does not inline; fake LLVM-20 / Swift 6.0 compiler fallback; Zig compiler_rt (i128/u256/f128) and aarch64 under qemu; Fortran/D/Swift aarch64 refused with a message |
+| `tests/transpiled/run_transpiled.sh` | 8: Nim, V (with Boehm GC), Cython (embedded CPython), Vala (GLib) at -O2/-Osuper vs their own builds |
+
+Benchmarks: `tests/rust/bench/run_bench.sh` and
+`tests/langs/bench_langs.sh`. The numbers are in the README.

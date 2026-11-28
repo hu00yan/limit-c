@@ -1,6 +1,6 @@
 # limitc — a C and C++ compiler written in MoonBit
 
-`limitc` is a C and C++ compiler (including mixed C/C++ projects); its driver, C front end and optimiser are written in MoonBit,
+`limitc` is a C and C++ compiler (including mixed C/C++ projects) that also optimises Rust, Zig, Fortran, D and Swift together with them in one LTO module; its driver, C front end and optimiser are written in MoonBit,
 forked from [mbtcc](https://github.com/moonbitlang/mbtcc). Its C front end
 follows chibicc's design; it hands LLVM IR to the system **LLVM 19**
 (through FFI, never bundled) and adds whole-program, profile-driven and
@@ -65,6 +65,127 @@ limitc -O2 -fprofile-use=prof --bolt-train="{}" main.c physics.cpp -o app
 (Every command above was run on 2026-11-27 with a C `main` calling an
 `extern "C"` C++ function that uses `std::vector`; all builds print the
 same result as `g++ -O2`.)
+
+## Rust, C and C++ together
+
+limitc takes Rust next to C and C++ and optimises all of it as **one LTO
+module**: Rust functions inline into C callers and C functions inline into
+Rust, and PGO, BOLT, sanitizers and `-Osuper` see the whole program.
+
+```sh
+limitc -O2 main.c lib.rs -o app                 # lib.rs = crate root (a library crate)
+limitc -O2 main.c physics.cpp lib.rs -o app     # C + C++ + Rust
+limitc -O2 main.c path/to/Cargo.toml -o app     # a Cargo library crate, with its dependencies
+limitc -O2 -fprofile-use=prof --bolt-train="{}" main.c lib.rs -o app   # PGO + BOLT, mixed
+```
+
+**Requirement: a rustc built on LLVM 19** (`rustc -vV` shows `LLVM version:
+19.x`): Debian 13's `rustc` 1.85, or rustup toolchains 1.82–1.86. limitc
+runs `rustc --crate-type=staticlib -Clinker-plugin-lto` (Cargo: `cargo rustc`
+with the same flags), merges the crate's and its dependencies' bitcode,
+links the Rust standard library from the same staticlib, and adds the
+`native-static-libs` rustc prints. With a rustc on another LLVM version,
+limitc **does not refuse**: it warns, builds the Rust code with rustc to
+native code and links it unchanged (correct, just no cross-language
+inlining). `LIMITC_RUSTC` / `LIMITC_CARGO` choose the tools; `-Xrustc ARG`
+passes arguments. Cross builds (`--target=aarch64-linux-gnu`) need the
+aarch64 Rust standard library (`apt install libstd-rust-dev:arm64` or
+`rustup target add aarch64-unknown-linux-gnu`); without it limitc stops
+with that hint.
+
+Measured (Intel Xeon VM, best of 5, `tests/rust/bench/run_bench.sh`): three
+small kernels called across the language boundary 100 000 times each.
+
+| build | C→Rust `scale` | C→Rust `clamp` | Rust→C `total` |
+|---|---|---|---|
+| rustc staticlib + clang -O3, separately | 0.476 s | 0.446 s | 0.566 s |
+| rustc `-Clinker-plugin-lto` + clang ThinLTO (the usual best) | 0.016 s | 0.046 s | 0.037 s |
+| **limitc -O2, one module** | 0.025 s | 0.046 s | 0.036 s |
+
+So: 10–20× faster than linking separately optimised objects, and about the
+same as a hand-configured rustc+clang ThinLTO build (slower on `scale`,
+not yet understood). clang full LTO (`-flto`) did not inline across the
+languages at all (0.38 / 0.34 / 0.55 s). Real programs gain only where hot
+calls cross the language boundary.
+
+### Other languages: Zig, Fortran, D, Swift
+
+The same merge works for every LLVM-based compiler that can emit bitcode on
+LLVM 19. Pass the source files; limitc runs the compiler and links its
+runtime.
+
+| language | input | compiler needed (LLVM 19) | runtime linked | aarch64 cross |
+|---|---|---|---|---|
+| Zig | `.zig` | Zig 0.14.x (`LIMITC_ZIG`) | Zig's compiler_rt (built once, cached; its libc copies are made local) | yes |
+| Fortran | `.f90 .f95 .f03 .f08 .f .for .F90 …` | flang-19 (`apt install flang-19`; `LIMITC_FLANG`) | libFortranRuntime, libFortranDecimal | needs `LIMITC_FLANG_RT=DIR` |
+| D | `.d` | LDC 1.40 (`apt install ldc`; `LIMITC_LDC`) | druntime, phobos (none with `-Xldc -betterC`) | needs `LIMITC_LDC_RT=DIR` |
+| Swift | `.swift` (all files form one module) | swiftc 6.1 or 6.2 from swift.org (`LIMITC_SWIFTC`) | swiftrt.o + the module's autolink libraries, rpath to the toolchain | no (needs a Swift SDK) |
+
+```sh
+limitc -O2 main.c kernel.zig -o app
+limitc -O2 main.c solver.f90 -o app               # bind(c) procedures
+limitc -O2 main.c lib.d -o app                    # C main calls rt_init()/rt_term()
+limitc -O2 main.c lib.swift -Xswiftc -import-objc-header -Xswiftc bridge.h -o app   # @_cdecl exports
+```
+
+Each language works the same way as Rust when versions differ: a compiler
+on another LLVM major gets a warning, its code is compiled to a native object and linked without cross-language
+optimisation. `-X<zig|flang|ldc|swiftc> ARG` passes arguments to the
+compiler.
+
+Measured hot loop (C calls a small function 200 M times, best of 5,
+`tests/langs/bench_langs.sh`; separate = the language's compiler + gcc -O2):
+
+| | separate | limitc -O2 |
+|---|---|---|
+| Fortran `f_scale` (independent iterations) | 0.416 s | **0.125 s** (3.3×) |
+| Zig `zig_mix` (serial dependency chain) | 0.315 s | 0.309 s |
+| D `d_mix` (serial chain) | 0.377 s | 0.380 s |
+| Swift `sw_mix` (serial chain) | 0.422 s | 0.416 s |
+
+Inlining happens in all four (checked in the binaries by
+`tests/langs/run_langs.sh`), but it only pays when the call overhead is
+not hidden by the work itself: the three `_mix` loops are one long chain of
+dependent multiplies, so removing the call changes nothing; the Fortran loop
+becomes vectorisable once inlined.
+
+Limits: Swift and Fortran/D cross-compilation as in the table; Swift
+`-c`/`-S` (and all foreign inputs) are only accepted in link mode; Fortran
+`real(16)` math needs a Flang runtime with quad support (Debian's lacks
+it); D code called from C must run `rt_init()` first; Swift 6.0 and
+earlier, Swift 6.3+, Zig 0.15 and LLVM 20 compilers link without
+cross-language optimisation.
+
+### Languages that compile to C: Nim, V, Cython, Vala
+
+Feed their generated C to limitc like any C (tested in
+`tests/transpiled/run_transpiled.sh`; the output matches each language's
+own build at `-O2` and `-Osuper`):
+
+```sh
+nim c --compileOnly -d:release --nimcache:nc prog.nim
+limitc -O2 -fno-strict-aliasing -I"$NIM/lib" nc/*.c -o prog
+
+v -prod -o prog.c prog.v                     # V's Boehm GC is compiled from source too
+limitc -O2 -fwrapv -fno-strict-aliasing -DGC_THREADS=1 -DGC_BUILTIN_ATOMIC=1 \
+  -I"$V/thirdparty/libgc/include" prog.c "$V/thirdparty/libgc/gc.c" -lpthread -ldl -lm -o prog
+
+cython3 --embed -3 prog.pyx -o prog.c
+limitc -O2 -D_Py_USE_GCC_BUILTIN_ATOMICS=1 prog.c $(python3-config --includes) \
+  $(python3-config --embed --ldflags) -o prog
+
+valac -C prog.vala
+limitc -O2 prog.c $(pkg-config --cflags --libs glib-2.0 gobject-2.0) -o prog
+```
+
+(`-D_Py_USE_GCC_BUILTIN_ATOMICS=1`: Python 3.13's headers choose their
+atomics by GCC version; limitc reports GCC 4.2 but implements the
+`__atomic` builtins they use.) Getting these through limitc's C front end
+fixed five bugs and gaps, now covered by `ctest2/`: `__COUNTER__` in a
+macro argument was expanded once per use instead of once (GLib's
+`G_LIKELY`), and `__builtin_*_overflow`, `__int128_t`/`__uint128_t`,
+`__atomic_test_and_set`/`__atomic_clear`, `__ATOMIC_*` and
+`__builtin_unwind_init` were missing.
 
 ## How fast is it, honestly?
 
@@ -136,10 +257,10 @@ and [MoonBit](https://www.moonbitlang.com/download).
 Install limitc (into `~/.local` by default; `install.sh` only checks the dependencies and prints the command above if one is missing):
 
 ```sh
-curl -fsSL https://github.com/hu00yan/limit-c/releases/download/v0.1.2/get.sh | sh
+curl -fsSL https://github.com/hu00yan/limit-c/releases/download/v0.1.3/get.sh | sh
 ```
 
-The installer picks the tarball for the machine (`uname -m`: x86_64 or aarch64), downloads the v0.1.2 tarball, checks it against the release's `SHA256SUMS`, and installs `~/.local/bin/limitc`. From a source checkout instead: `bash scripts/build-release.sh && sh scripts/install.sh --prefix ~/.local release-out/limitc-*-linux-x86_64.tar.gz` (needs MoonBit and `llvm-19-dev`); the aarch64 tarball is cross-built on x86-64 with `bash scripts/build-release-aarch64.sh` (needs the arm64 multiarch `libllvm19` and `libbacktrace-dev`). Benchmark sources are not in the repository: `sh scripts/fetch-bench-sources.sh` downloads them.
+The installer picks the tarball for the machine (`uname -m`: x86_64 or aarch64), downloads the v0.1.3 tarball, checks it against the release's `SHA256SUMS`, and installs `~/.local/bin/limitc`. From a source checkout instead: `bash scripts/build-release.sh && sh scripts/install.sh --prefix ~/.local release-out/limitc-*-linux-x86_64.tar.gz` (needs MoonBit and `llvm-19-dev`); the aarch64 tarball is cross-built on x86-64 with `bash scripts/build-release-aarch64.sh` (needs the arm64 multiarch `libllvm19` and `libbacktrace-dev`). Benchmark sources are not in the repository: `sh scripts/fetch-bench-sources.sh` downloads them.
 
 ### Guide: MLGO register allocation (custom LLVM)
 

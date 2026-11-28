@@ -1,11 +1,11 @@
 #!/bin/sh
 # One-line installer for a limitc release (Linux x86_64 or aarch64, needs LLVM 19):
-#   curl -fsSL https://github.com/hu00yan/limit-c/releases/download/v0.1.2/get.sh | sh
+#   curl -fsSL https://github.com/hu00yan/limit-c/releases/download/v0.1.3/get.sh | sh
 # Downloads the release tarball, checks its SHA-256, installs into $PREFIX
 # (default ~/.local). LLVM 19 itself is not downloaded; install.sh tells you
 # the one command to install it if it is missing.
 set -eu
-REPO=${LIMITC_REPO:-hu00yan/limit-c}; VER=${LIMITC_VERSION:-0.1.2}; PREFIX=${PREFIX:-$HOME/.local}
+REPO=${LIMITC_REPO:-hu00yan/limit-c}; VER=${LIMITC_VERSION:-0.1.3}; PREFIX=${PREFIX:-$HOME/.local}
 case "${LIMITC_ARCH:-$(uname -m)}" in
   x86_64|amd64) ARCH=x86_64 ;;
   aarch64|arm64) ARCH=aarch64 ;;

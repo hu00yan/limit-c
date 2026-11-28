@@ -5,17 +5,17 @@
 class Limitc < Formula
   desc "Optimizing C compiler: MoonBit frontend on LLVM 19, PGO/BOLT/sanitizers"
   homepage "https://github.com/hu00yan/limit-c"
-  version "0.1.2"
+  version "0.1.3"
   license "Apache-2.0"
 
   depends_on :linux
   # Prebuilt binary, dynamically linked against llvm@19's libLLVM.
   on_intel do
-    url "https://github.com/hu00yan/limit-c/releases/download/v0.1.2/limitc-0.1.2-linux-x86_64.tar.gz"
+    url "https://github.com/hu00yan/limit-c/releases/download/v0.1.3/limitc-0.1.3-linux-x86_64.tar.gz"
     sha256 "REPLACE_WITH_RELEASE_SHA256"
   end
   on_arm do
-    url "https://github.com/hu00yan/limit-c/releases/download/v0.1.2/limitc-0.1.2-linux-aarch64.tar.gz"
+    url "https://github.com/hu00yan/limit-c/releases/download/v0.1.3/limitc-0.1.3-linux-aarch64.tar.gz"
     sha256 "REPLACE_WITH_RELEASE_SHA256"
   end
 

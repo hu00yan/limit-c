@@ -2,7 +2,7 @@
 { pkgs ? import <nixpkgs> {} }:
 pkgs.stdenv.mkDerivation rec {
   pname = "limitc";
-  version = "0.1.2";
+  version = "0.1.3";
   arch = if pkgs.stdenv.hostPlatform.isAarch64 then "aarch64" else "x86_64";
   src = pkgs.fetchurl {
     url = "https://github.com/hu00yan/limit-c/releases/download/v${version}/limitc-${version}-linux-${arch}.tar.gz";
