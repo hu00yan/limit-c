@@ -1,10 +1,11 @@
-# nix-build packaging/nix   (Linux x86_64; wraps the prebuilt release tarball)
+# nix-build packaging/nix   (Linux x86_64 / aarch64; wraps the prebuilt release tarball)
 { pkgs ? import <nixpkgs> {} }:
 pkgs.stdenv.mkDerivation rec {
   pname = "limitc";
-  version = "0.1.1";
+  version = "0.1.2";
+  arch = if pkgs.stdenv.hostPlatform.isAarch64 then "aarch64" else "x86_64";
   src = pkgs.fetchurl {
-    url = "https://github.com/hu00yan/limit-c/releases/download/v${version}/limitc-${version}-linux-x86_64.tar.gz";
+    url = "https://github.com/hu00yan/limit-c/releases/download/v${version}/limitc-${version}-linux-${arch}.tar.gz";
     sha256 = pkgs.lib.fakeSha256; # replace after the first release
   };
   # Links against nixpkgs' LLVM 19 (no bundled LLVM); compiler-rt from llvmPackages_19.
@@ -19,5 +20,5 @@ pkgs.stdenv.mkDerivation rec {
       --set LIMITC_LLVM_BIN ${pkgs.llvmPackages_19.llvm}/bin \
       --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.gcc pkgs.binutils ]}
   '';
-  meta = { platforms = [ "x86_64-linux" ]; description = "limitc optimizing C compiler"; };
+  meta = { platforms = [ "x86_64-linux" "aarch64-linux" ]; description = "limitc optimizing C compiler"; };
 }

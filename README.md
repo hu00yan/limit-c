@@ -8,6 +8,34 @@ follows chibicc's design; it hands LLVM IR to the system **LLVM 19**
 Licensing: [LICENSE](LICENSE) (Apache-2.0), [NOTICE](NOTICE),
 [THIRD_PARTY.md](THIRD_PARTY.md).
 
+## Platforms
+
+| platform | status |
+|---|---|
+| Linux x86-64 (glibc) | supported: native compiler and target (SysV ABI) |
+| Linux AArch64 (glibc, `aarch64-linux-gnu`) | supported: native compiler (release tarball) and target (AAPCS64), also cross from x86-64 with `--target=aarch64-linux-gnu` |
+| macOS (Intel or Apple Silicon) | not supported (Mach-O link line and Darwin's arm64 ABI variant are not implemented) |
+
+The target defaults to the host (the triple of the loaded libLLVM).
+Cross-compiling from x86-64:
+
+```sh
+sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu   # cross libc + link driver
+limitc --target=aarch64-linux-gnu -O2 app.c -o app                       # links with aarch64-linux-gnu-gcc
+qemu-aarch64 -L /usr/aarch64-linux-gnu ./app                              # or run it on an arm64 machine
+```
+
+On AArch64, `-march=native` (the default) tunes for the host CPU; when
+cross-compiling it means generic armv8-a. `-march=armv8.2-a+crypto` and
+`-mcpu=neoverse-n1` style values work. `char` is unsigned and `long double`
+is IEEE binary128, as with gcc. Every optimisation works on AArch64 except
+`--stoke` (x86 XMM search) and Propeller (`-fbasic-block-sections`,
+`-fbasic-block-address-map`, `--propeller-*`), which are refused with an
+error. BOLT works on an AArch64 host and is refused when cross-compiling (the
+instrumentation runtime is per-architecture). Sanitizers when
+cross-compiling need the aarch64 compiler-rt (`LIMITC_RT=DIR`, e.g. from
+`libclang-rt-19-dev:arm64`). Details and test results: LIMITC.md "AArch64".
+
 ## C and C++ (mixed projects)
 
 limitc compiles C, C++, and projects that mix the two. Pass the files
@@ -98,7 +126,7 @@ limitc links against the system **LLVM 19** (it is not bundled). One command per
 | older Ubuntu / Debian | `wget -qO- https://apt.llvm.org/llvm.sh \| sudo bash -s -- 19 && sudo apt-get install -y libllvm19 libclang-rt-19-dev llvm-19 gcc` |
 | Fedora / RHEL (EPEL) | `sudo dnf install -y llvm19-libs compiler-rt19 llvm19 gcc` |
 | Linuxbrew | `brew install llvm@19 gcc` |
-| macOS | not supported yet (x86-64 SysV/ELF only) |
+| macOS | not supported |
 
 `libclang-rt-19-dev` / `compiler-rt19` supplies the sanitizer and profiling runtimes, and `llvm-19` supplies
 `llvm-symbolizer`. Optional extras: `bolt-19` (`--bolt-*`), `mold` or `lld-19` (faster linking),
@@ -108,10 +136,10 @@ and [MoonBit](https://www.moonbitlang.com/download).
 Install limitc (into `~/.local` by default; `install.sh` only checks the dependencies and prints the command above if one is missing):
 
 ```sh
-curl -fsSL https://github.com/hu00yan/limit-c/releases/download/v0.1.1/get.sh | sh
+curl -fsSL https://github.com/hu00yan/limit-c/releases/download/v0.1.2/get.sh | sh
 ```
 
-The installer downloads the v0.1.1 tarball, checks it against the release's `SHA256SUMS`, and installs `~/.local/bin/limitc`. From a source checkout instead: `bash scripts/build-release.sh && sh scripts/install.sh --prefix ~/.local release-out/limitc-*-linux-x86_64.tar.gz` (needs MoonBit and `llvm-19-dev`). Benchmark sources are not in the repository: `sh scripts/fetch-bench-sources.sh` downloads them.
+The installer picks the tarball for the machine (`uname -m`: x86_64 or aarch64), downloads the v0.1.2 tarball, checks it against the release's `SHA256SUMS`, and installs `~/.local/bin/limitc`. From a source checkout instead: `bash scripts/build-release.sh && sh scripts/install.sh --prefix ~/.local release-out/limitc-*-linux-x86_64.tar.gz` (needs MoonBit and `llvm-19-dev`); the aarch64 tarball is cross-built on x86-64 with `bash scripts/build-release-aarch64.sh` (needs the arm64 multiarch `libllvm19` and `libbacktrace-dev`). Benchmark sources are not in the repository: `sh scripts/fetch-bench-sources.sh` downloads them.
 
 ### Guide: MLGO register allocation (custom LLVM)
 
@@ -162,7 +190,7 @@ ld -r -o aot/RegAllocEvictModel_all.o aot/RegAllocEvictModel.o aot/RegAllocEvict
 git clone --depth 1 -b 20250814.1 https://github.com/abseil/abseil-cpp && \
   cmake -G Ninja -S abseil-cpp -B absl -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_CXX_STANDARD=17 && ninja -C absl
 ABSL="-Wl,--start-group $(ls $PWD/absl/absl/*/*.a | tr '\n' ' ') -Wl,--end-group"
-# 3. LLVM 19.1.7, X86 only, shared libLLVM (same soname as the system one)
+# 3. LLVM 19.1.7, X86 only (add AArch64 for --target=aarch64-linux-gnu), shared libLLVM (same soname as the system one)
 git clone --depth 1 -b llvmorg-19.1.7 https://github.com/llvm/llvm-project
 cmake -G Ninja -S llvm-project/llvm -B build -DCMAKE_BUILD_TYPE=Release -DLLVM_TARGETS_TO_BUILD=X86 \
   -DLLVM_BUILD_LLVM_DYLIB=ON -DLLVM_LINK_LLVM_DYLIB=ON -DLLVM_INCLUDE_TESTS=OFF \

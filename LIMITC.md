@@ -269,6 +269,8 @@ apt.llvm.org), Fedora (`llvm19`) and Linuxbrew (`llvm@19`).
 
 Files:
 - `scripts/build-release.sh` → `release-out/limitc-<ver>-linux-x86_64.tar.gz` (750 KB).
+- `scripts/build-release-aarch64.sh` → `release-out/limitc-<ver>-linux-aarch64.tar.gz`
+  (cross-built on x86-64; see "AArch64"). `get.sh` picks the tarball by `uname -m`.
 - `scripts/install.sh [--prefix DIR] TARBALL|--from-source` checks LLVM 19,
   compiler-rt and cc. If one is missing it prints the platform's one-line
   install command (README "Install dependencies"); it does not install LLVM
@@ -309,12 +311,13 @@ and `~/.moon` hidden:
   - a PGO generate → use cycle works;
   - `--polly` matmul gives the correct result.
 
-**macOS / Apple Silicon is not supported.** cfront lowers calls with the
-x86-64 SysV ABI, and the driver emits ELF/glibc link lines. Supporting it
-needs AArch64/Darwin ABI lowering and a Mach-O link line.
+**macOS (Intel or Apple Silicon) is not supported.** The driver emits
+ELF/glibc link lines, and Darwin's arm64 ABI differs from AAPCS64
+(variadic arguments on the stack, signed `char`, 64-bit `long double`).
+Supporting it needs that ABI variant and a Mach-O link line.
 
-Note: the default `-march` is `native`. Use `-march=x86-64-v2` for portable
-binaries.
+Note: the default `-march` is `native`. Use `-march=x86-64-v2` (x86-64) or
+`-march=armv8-a` (AArch64) for portable binaries.
 
 ## Code size and testing
 
@@ -739,6 +742,84 @@ were not:
   i.e. within noise and with mixed signs. glibc ships no LTO bitcode, and
   no LTO-able libc (musl) is installed. Skipped.
 
+## AArch64 (Linux, `aarch64-linux-gnu`) — v0.1.2
+
+limitc targets Linux AArch64 natively (the release has an aarch64 tarball)
+and cross-compiles to it from x86-64 with `--target=aarch64-linux-gnu`
+(`-target`, `--target X` too). The default target is the host: the triple
+of the loaded libLLVM. macOS is out of scope.
+
+What changes per target (cfront `target.mbt`, `abi_aarch64.mbt`; driver
+`limitc/target.mbt`):
+
+- **ABI (AAPCS64)**: homogeneous FP aggregates (1–4 float/double/long double
+  members, nested and arrays included) go in SIMD registers (`[N x T]` with
+  the clang `alignstack`); other aggregates ≤ 16 bytes as `i64`/`[2 x i64]`
+  (16-byte aligned ones as `i128`); larger ones by reference to a caller copy
+  and returned via `sret` (x8); no sign/zero-extension attributes; variadic
+  arguments are passed like named ones (Linux).
+- **`va_list`** is the AAPCS64 struct (`__stack`, `__gr_top`, `__vr_top`,
+  `__gr_offs`, `__vr_offs`), and `va_arg` is lowered by cfront (GP/FP
+  register save areas, HFAs gathered from 16-byte FP slots, 16-byte
+  alignment of over-aligned types, indirect aggregates).
+- **Types**: plain `char` is unsigned (`-fsigned-char`/`-funsigned-char`
+  accepted), `long double` is IEEE binary128 (`fp128`), `wchar_t` is
+  `unsigned int`; zero-width bitfields raise the struct alignment as GCC
+  does on AArch64. Predefined macros follow gcc (`__aarch64__`,
+  `__ARM_ARCH`, `__CHAR_UNSIGNED__`, `__LDBL_MANT_DIG__ 113`, ...).
+- **Long double constants** (both targets): decimal `L` literals are
+  converted exactly (round-to-nearest-even to binary128 or x87 80-bit), and
+  constant `+ - * /` on them is folded per operation at long double
+  precision, as gcc does (`ctest2/ldouble_const.c`). Before 0.1.2 they
+  went through `double`.
+- **Toolchain**: LLVM datalayout/triple per target; `-march=native` is the
+  host CPU on an AArch64 host and generic armv8-a when cross-compiling;
+  `-march=armv8.x-a+ext` and `-mcpu=CPU` work. Cross links go through
+  `aarch64-linux-gnu-gcc`/`g++` (with `-fuse-ld=mold|lld|bfd`); headers
+  from the cross sysroot; C++ parts get `clang++ --target=aarch64-linux-gnu`.
+  compiler-rt: `libclang_rt.*-aarch64.a` of the system LLVM, or `LIMITC_RT`.
+
+Optimisations on AArch64:
+
+| feature | AArch64 |
+|---|---|
+| -O0..3/s/z, LTO, `--no-lto`, `-g`, `-Osuper` | yes |
+| PGO (instrumented), sample profiles (AutoFDO input), `--perf2prof` | yes (collecting AutoFDO samples needs `perf` on the machine) |
+| Polly, MLGO inliner, z3 superoptimizer, closed-world, hot/cold and field splitting, restricted C | yes |
+| ASan, UBSan | yes |
+| TSan, MSan | yes on hardware (compile + link tested; they cannot run under qemu-user, whose 47-bit address space neither supports, the same for clang-built binaries) |
+| BOLT (`--bolt-*`) | on an AArch64 host (tested: native aarch64 limitc + arm64 `llvm-bolt` under qemu); refused when cross-compiling, because the instrumentation runtime is per-architecture |
+| `--stoke` | refused (searches x86 XMM code) |
+| Propeller (`-fbasic-block-sections`, `-fbasic-block-address-map`, `--propeller-*`) | refused: the profile tools here (LBR, BOLT-as-profiler flow) are x86-64 only in limitc |
+| `--mlgo-regalloc` | needs a custom libLLVM with the model (as on x86-64) |
+
+Refused features fail with an error message; nothing is silently ignored.
+
+Tests (all in `scripts/release-check.sh`, x86-64 host, aarch64 programs run
+under qemu-user; results of 2026-11-27):
+
+| test | result |
+|---|---|
+| `LC_TARGET=aarch64-linux-gnu tests/run_ctest.sh` (vs aarch64-linux-gnu-gcc) | 110/110 (`ctest2/dsa_graph_prim.c` skipped: it reads an uninitialized variable and crashes under aarch64 gcc -O2 too) |
+| same suite with the **native aarch64 limitc** (release tarball, under qemu) | 109/109 (before `ldouble_const.c` was added) |
+| `tests/aarch64/run_abi.sh` (random structs/unions/HFAs/bitfields/int128/long double, by value both ways and through `...`/`va_list`, limitc↔gcc in both directions at -O0 and -O2, plus `sizeof`/`offsetof` layout) | 100 seeds × 80 functions: 200/200 |
+| sanitizers (`LC_TARGET=… tests/san/run_san.sh`) | ASan/UBSan 10/10; TSan/MSan 4/4 build-only |
+| `tests/aarch64/run_opts.sh` (superopt, MLGO+closed-world, PGO round trip, sample profile, Polly, hot/cold split, -O0/-O3/-Os/-Oz, `--no-lto`, `-g`, bfd/lld, field split, restricted C mixed with gcc/g++ objects, mixed C/C++, `-Osuper`, refusals) | 25/25 |
+| Lua 5.4.7 official test suite (`all.lua`) | -O2, -O3, -Osuper: `final OK !!!` |
+| sqlite 3.46.1 `speedtest1 --verify` | -O2, -O3, -Osuper: hash identical to aarch64 gcc |
+| aarch64 tarball installed by `get.sh` in a clean sandbox, compiling and running through binfmt qemu | yes |
+
+Performance on AArch64 has not been measured: there is no ARM hardware
+here, and timings under qemu-user emulation say nothing about native speed.
+
+Building the aarch64 release: `bash scripts/build-release-aarch64.sh` on an
+x86-64 Debian/Ubuntu host. MoonBit's native backend emits C, so the same
+`limitc.c` is compiled with `aarch64-linux-gnu-gcc` together with the
+MoonBit runtime, limitc's C/C++ stubs and mimalloc, and linked against the
+arm64 `libLLVM.so.19.1` (multiarch). `scripts/a64-deps.sh` fetches the arm64
+packages that cannot be installed next to the amd64 ones (LLVM headers,
+compiler-rt, BOLT) into `a64-deps/`.
+
 ## Interim and not done
 
 Optimisation status (2026-11-27):
@@ -771,7 +852,7 @@ Other interim items:
   before the standard pipeline runs; it does not replace LLVM's
   InlineAdvisor. With an instrumented profile `-Osuper` turns MLGO and
   closed-world off (they would change CFG hashes and discard counts).
-- **macOS/M1** unsupported (see Distribution).
+- **macOS** unsupported (Intel and Apple Silicon); Linux AArch64 is supported (see "AArch64").
 - **Packaging recipes** (Homebrew, Nix) are written but not published;
   their sha256 is a placeholder.
 - **SoA of parameters** (`limit.toml` `rules.soa`, `abi = "params"`)

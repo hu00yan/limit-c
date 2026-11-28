@@ -1,20 +1,23 @@
-# Homebrew formula (Linux x86_64 only for now).
-# macOS / Apple Silicon is NOT supported yet: the cfront IR generator lowers
-# calls with the x86-64 SysV ABI and the driver emits ELF + glibc link lines.
-# An M1 port needs AArch64 AAPCS/Darwin ABI lowering, a Mach-O link line
-# (ld64, -syslibroot $(xcrun --show-sdk-path)) and an arm64 build against llvm@19.
+# Homebrew formula (Linuxbrew: Linux x86_64 and aarch64).
+# macOS is NOT supported: the driver emits ELF + glibc link lines, and Darwin
+# arm64 differs from AAPCS64 (variadics on the stack, char is signed, Mach-O
+# link line with ld64 and -syslibroot).
 class Limitc < Formula
   desc "Optimizing C compiler: MoonBit frontend on LLVM 19, PGO/BOLT/sanitizers"
   homepage "https://github.com/hu00yan/limit-c"
-  version "0.1.1"
+  version "0.1.2"
   license "Apache-2.0"
 
   depends_on :linux
-  depends_on arch: :x86_64
-
   # Prebuilt binary, dynamically linked against llvm@19's libLLVM.
-  url "https://github.com/hu00yan/limit-c/releases/download/v0.1.1/limitc-0.1.1-linux-x86_64.tar.gz"
-  sha256 "REPLACE_WITH_RELEASE_SHA256"
+  on_intel do
+    url "https://github.com/hu00yan/limit-c/releases/download/v0.1.2/limitc-0.1.2-linux-x86_64.tar.gz"
+    sha256 "REPLACE_WITH_RELEASE_SHA256"
+  end
+  on_arm do
+    url "https://github.com/hu00yan/limit-c/releases/download/v0.1.2/limitc-0.1.2-linux-aarch64.tar.gz"
+    sha256 "REPLACE_WITH_RELEASE_SHA256"
+  end
 
   head do
     url "https://github.com/hu00yan/limit-c.git", branch: "main"

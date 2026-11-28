@@ -9,8 +9,8 @@
 # Needs (once):
 #   dpkg --add-architecture arm64 && apt update
 #   apt install gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libllvm19:arm64 libbacktrace-dev:arm64
-# llvm-19-dev:arm64 (headers; not co-installable with the amd64 one) and the
-# mimalloc sources are fetched into $A64_DEPS (default a64-deps/, gitignored).
+# llvm-19-dev:arm64 headers (not co-installable with the amd64 ones) and the
+# mimalloc sources come from scripts/a64-deps.sh ($A64_DEPS, default a64-deps/).
 set -euo pipefail
 R=$(cd "$(dirname "$0")/.." && pwd); cd "$R"
 export PATH="$HOME/.moon/bin:$PATH"
@@ -18,19 +18,11 @@ M=$HOME/.moon
 CC=${A64_CC:-aarch64-linux-gnu-gcc}; CXX=${A64_CXX:-aarch64-linux-gnu-g++}
 D=${A64_DEPS:-$R/a64-deps}; mkdir -p "$D"
 VER=$(sed -n 's/^pub let version : String = "\(.*\)"/\1/p' limitc/paths.mbt)
-MI_VER=2.1.7; MI_SHA=0eed39319f139afde8515010ff59baf24de9e47ea316a315398e8027d198202d
+MI_VER=2.1.7
 A64LIB=/usr/lib/aarch64-linux-gnu
 [ -e $A64LIB/libLLVM.so.19.1 ] || { echo "need libllvm19:arm64 (apt install libllvm19:arm64)"; exit 1; }
 [ -e $A64LIB/libbacktrace.a ] || { echo "need libbacktrace-dev:arm64"; exit 1; }
-if [ ! -e "$D/llvm/usr/lib/llvm-19/include/llvm/Config/llvm-config.h" ]; then
-  (cd "$D" && apt-get download llvm-19-dev:arm64 && dpkg -x llvm-19-dev_*_arm64.deb llvm && rm -f llvm-19-dev_*_arm64.deb)
-fi
-grep -q 'LLVM_HOST_TRIPLE "aarch64' "$D/llvm/usr/lib/llvm-19/include/llvm/Config/llvm-config.h"
-if [ ! -d "$D/mimalloc-$MI_VER" ]; then
-  curl -fsSL "https://github.com/microsoft/mimalloc/archive/refs/tags/v$MI_VER.tar.gz" -o "$D/mi.tgz"
-  echo "$MI_SHA  $D/mi.tgz" | sha256sum -c -
-  tar -C "$D" -xzf "$D/mi.tgz" && rm -f "$D/mi.tgz"
-fi
+A64_DEPS="$D" bash scripts/a64-deps.sh
 sh scripts/unpack-models.sh
 # MoonBit -> C (the same limitc.c the x86-64 build compiles)
 moon build --target native --release limitc >/dev/null
@@ -65,5 +57,8 @@ cp LIMITC.md README.md LICENSE NOTICE THIRD_PARTY.md scripts/install.sh $pkg/
 cp chibicc/LICENSE $pkg/LICENSE.chibicc
 cp third_party/mlgo/README.md $pkg/share/limitc/third_party/mlgo/
 tar -C release-out -czf $pkg.tar.gz $(basename $pkg)
+# SHA256SUMS covers every tarball of this version (x86-64 from build-release.sh)
+cp scripts/get.sh release-out/get.sh
+(cd release-out && sha256sum $(ls limitc-$VER-linux-*.tar.gz) get.sh > SHA256SUMS)
 ls -la release-out/limitc-aarch64 $pkg.tar.gz
 echo "NEEDED:"; aarch64-linux-gnu-readelf -d release-out/limitc-aarch64 | grep -E "NEEDED|RUNPATH"
