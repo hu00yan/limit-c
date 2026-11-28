@@ -25,3 +25,4 @@ bench-src
 limitc-profile/
 third_party/mlgo/*/model.tflite
 release-check.log
+a64-deps/

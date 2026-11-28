@@ -11,10 +11,15 @@ CC_REF=gcc; RUN=; TFLAG=
 if [ -n "${LC_TARGET:-}" ]; then
   . "$root/tests/aarch64/env.sh"
   CC_REF="$LC_TARGET-gcc"; RUN="$A64_RUN"; TFLAG="--target=$LC_TARGET"
+  # dsa_graph_prim reads an uninitialized local (min_index) when the graph is
+  # disconnected; it crashes under aarch64 gcc -O2 too (ASan confirms), so its
+  # output is not a property of the compiler.
+  SKIP=" ctest2_dsa_graph_prim "
 fi
 pass=0; fail=0; failed=()
 for f in "$root"/ctest/*.c "$root"/ctest2/*.c; do
   n=$(basename "$(dirname "$f")")_$(basename "$f" .c)
+  case "${SKIP:-}" in *" $n "*) continue;; esac
   rt=""
   [ -f "$root/runtime.c" ] && grep -q "runtime\|print_int\|printi" "$f" 2>/dev/null && rt="$root/runtime.c"
   if ! $CC_REF -w -O0 "$f" $rt -o "$out/$n.gcc" -lm >/dev/null 2>&1; then continue; fi
