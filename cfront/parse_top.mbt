@@ -438,6 +438,12 @@ pub fn Parser::parse(self : Parser) -> Array[Obj] {
     va_elem.tag = "__va_list_tag"
     self.push_scope("__builtin_va_list").type_def = Some(array_of(va_elem, 1))
   }
+  // GCC's predefined typedefs for the 128-bit integers
+  let i128 = new_type(TInt128, 16, 16)
+  self.push_scope("__int128_t").type_def = Some(i128)
+  let u128 = new_type(TInt128, 16, 16)
+  u128.is_unsigned = true
+  self.push_scope("__uint128_t").type_def = Some(u128)
   while self.tok().kind != KEOF {
     if self.eq("__lc_pragma_pack") {
       self.pack = self.next().ival.to_int()

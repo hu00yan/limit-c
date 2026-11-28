@@ -198,7 +198,53 @@ fn Parser::builtin_call(self : Parser) -> Node {
       let ety = a[0].t().elem()
       return mk("atomic_cmpxchg_n", ty_bool(), [a[0], a[1], new_cast(a[2], ety)])
     }
+    "__atomic_test_and_set" => {
+      let a = self.builtin_args()
+      let p = new_cast(a[0], pointer_to(ty_uchar()))
+      return mk("rmw:xchg:old", ty_uchar(), [p, new_cast(new_num(1L, tok), ty_uchar())])
+      |> new_cast(ty_bool())
+    }
+    "__atomic_clear" => {
+      let a = self.builtin_args()
+      let p = new_cast(a[0], pointer_to(ty_uchar()))
+      return mk("atomic_store", ty_void(), [p, new_cast(new_num(0L, tok), ty_uchar())])
+    }
+    "__builtin_unwind_init" => {
+      let _ = self.builtin_args()
+      return mk("unwind_init", ty_void(), [])
+    }
+    "__builtin_add_overflow"
+    | "__builtin_sub_overflow"
+    | "__builtin_mul_overflow" => {
+      let a = self.builtin_args()
+      let op = name.view(start_offset=10, end_offset=13).to_string()
+      return mk("overflow:" + op, ty_bool(), [a[0], a[1], a[2]])
+    }
     _ => ()
+  }
+  // __builtin_{s,u}{add,sub,mul}{,l,ll}_overflow: typed forms of the above
+  if name.has_prefix("__builtin_") && name.has_suffix("_overflow") {
+    let core = name.view(start_offset=10, end_offset=name.length() - 9).to_string()
+    if core.length() >= 4 && (core.has_prefix("s") || core.has_prefix("u")) {
+      let op = core.view(start_offset=1, end_offset=4).to_string()
+      let suf = core.view(start_offset=4).to_string()
+      if (op == "add" || op == "sub" || op == "mul") &&
+        (suf == "" || suf == "l" || suf == "ll") {
+        let uns = core.has_prefix("u")
+        let ty = match (uns, suf) {
+          (false, "") => ty_int()
+          (true, "") => ty_uint()
+          (false, _) => ty_long()
+          (true, _) => ty_ulong()
+        }
+        let a = self.builtin_args()
+        return mk("overflow:" + op, ty_bool(), [
+          new_cast(a[0], ty),
+          new_cast(a[1], ty),
+          new_cast(a[2], pointer_to(ty)),
+        ])
+      }
+    }
   }
   // __sync_fetch_and_OP / __sync_OP_and_fetch / __atomic_fetch_OP / __atomic_OP_fetch
   let ops = [

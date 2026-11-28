@@ -405,6 +405,8 @@ fn IRGen::builtin(self : IRGen, n : Node) -> String {
         s
       }
     }
+    "overflow:add" | "overflow:sub" | "overflow:mul" => self.overflow_builtin(n)
+    "unwind_init" => self.call_intr("void", "llvm.eh.unwind.init", [], [])
     "atomic_cmpxchg_n" => {
       let p = self.expr(n.args[0])
       let ep = self.expr(n.args[1])
@@ -878,4 +880,78 @@ fn IRGen::asm_stmt(self : IRGen, n : Node) -> Unit {
       self.store(v, self.addr(e), ty, lval_align(e))
     }
   }
+}
+
+///|
+/// __builtin_{add,sub,mul}_overflow(a, b, &r): r = a op b truncated to r's
+/// type; the result is whether the exact value does not fit in r.
+fn IRGen::overflow_builtin(self : IRGen, n : Node) -> String {
+  let op = n.builtin.view(start_offset=9).to_string()
+  let ta = n.args[0].t()
+  let tb = n.args[1].t()
+  let tr = n.args[2].t().elem()
+  let a = self.expr(n.args[0])
+  let b = self.expr(n.args[1])
+  let p = self.expr(n.args[2])
+  let same = fn(x : CType, y : CType) {
+    x.size == y.size && x.is_unsigned == y.is_unsigned
+  }
+  if same(ta, tr) && same(tb, tr) {
+    let ty = tr.llty()
+    let sign = if tr.is_unsigned { "u" } else { "s" }
+    let f = "llvm.\{sign}\{op}.with.overflow.\{ty}"
+    let pair = "{ \{ty}, i1 }"
+    let r = self.call_intr(pair, f, [a, b], [ty, ty])
+    let v = self.fresh()
+    self.emit("\{v} = extractvalue \{pair} \{r}, 0")
+    self.store(v, p, tr, tr.align)
+    let o = self.fresh()
+    self.emit("\{o} = extractvalue \{pair} \{r}, 1")
+    return self.i1_to(o, ty_bool())
+  }
+  if ta.size > 8 || tb.size > 8 || tr.size > 8 {
+    error_tok(n.tok, "__builtin_\{op}_overflow: mixed operand types wider than 64 bits are not supported")
+  }
+  // Mixed types, all <= 64 bits: the exact value fits in i128, except an
+  // unsigned*unsigned product, which is computed as u64 with an overflow bit.
+  let wide = fn(v : String, t : CType) {
+    let ty = t.llty()
+    let w = self.fresh()
+    let ext = if t.is_unsigned { "zext" } else { "sext" }
+    self.emit("\{w} = \{ext} \{ty} \{v} to i128")
+    w
+  }
+  let mut ovf = "false"
+  let exact = if op == "mul" && ta.is_unsigned && tb.is_unsigned {
+    let za = self.fresh()
+    self.emit("\{za} = zext \{ta.llty()} \{a} to i64")
+    let zb = self.fresh()
+    self.emit("\{zb} = zext \{tb.llty()} \{b} to i64")
+    let pair = "{ i64, i1 }"
+    let r = self.call_intr(pair, "llvm.umul.with.overflow.i64", [za, zb], ["i64", "i64"])
+    let v = self.fresh()
+    self.emit("\{v} = extractvalue \{pair} \{r}, 0")
+    let o = self.fresh()
+    self.emit("\{o} = extractvalue \{pair} \{r}, 1")
+    ovf = o
+    let w = self.fresh()
+    self.emit("\{w} = zext i64 \{v} to i128")
+    w
+  } else {
+    let wa = wide(a, ta)
+    let wb = wide(b, tb)
+    let w = self.fresh()
+    self.emit("\{w} = \{op} i128 \{wa}, \{wb}")
+    w
+  }
+  let rty = tr.llty()
+  let v = self.fresh()
+  self.emit("\{v} = trunc i128 \{exact} to \{rty}")
+  self.store(v, p, tr, tr.align)
+  let back = wide(v, tr)
+  let ne = self.fresh()
+  self.emit("\{ne} = icmp ne i128 \{back}, \{exact}")
+  let o = self.fresh()
+  self.emit("\{o} = or i1 \{ne}, \{ovf}")
+  self.i1_to(o, ty_bool())
 }

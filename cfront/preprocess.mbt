@@ -217,6 +217,13 @@ fn PP::init_macros(self : PP) -> Unit {
     ("__GNUC_PATCHLEVEL__", "1"),
     ("__GNUC_GNU_INLINE__", "1"),
     ("__LIMITC__", "1"),
+    // memory orders of the __atomic_* builtins (GCC predefines these)
+    ("__ATOMIC_RELAXED", "0"),
+    ("__ATOMIC_CONSUME", "1"),
+    ("__ATOMIC_ACQUIRE", "2"),
+    ("__ATOMIC_RELEASE", "3"),
+    ("__ATOMIC_ACQ_REL", "4"),
+    ("__ATOMIC_SEQ_CST", "5"),
     ("__CHAR_BIT__", "8"),
     ("__SIZEOF_DOUBLE__", "8"),
     ("__SIZEOF_FLOAT__", "4"),
@@ -606,6 +613,9 @@ fn PP::subst(self : PP, m : Macro, args : Array[Array[Token]]) -> Array[Token] {
   }
 
   let va_present = get_arg(m.params.length()).length() > 0
+  // An argument is macro-expanded once, however often it is used (C11
+  // 6.10.3.1): __COUNTER__ in an argument yields one value per invocation.
+  let expanded : Map[Int32, Array[Token]] = {}
   let mut i = 0
   while i < n {
     let t = body[i]
@@ -711,7 +721,14 @@ fn PP::subst(self : PP, m : Macro, args : Array[Array[Token]]) -> Array[Token] {
         i += 1
         continue
       }
-      let ex = self.expand_all(arg)
+      let ex = match expanded.get(ai) {
+        Some(ex) => ex
+        None => {
+          let ex = self.expand_all(arg)
+          expanded[ai] = ex
+          ex
+        }
+      }
       for k, e in ex {
         if k == 0 {
           let c = e.copy()
@@ -1316,7 +1333,10 @@ pub fn builtin_supported(name : String) -> Bool {
     | "__builtin_trap"
     | "__builtin_constant_p"
     | "__builtin_types_compatible_p"
-    | "__builtin_alloca" => true
+    | "__builtin_alloca"
+    | "__builtin_add_overflow"
+    | "__builtin_sub_overflow"
+    | "__builtin_mul_overflow" => true
     _ => false
   }
 }
